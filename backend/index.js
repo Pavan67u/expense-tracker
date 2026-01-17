@@ -20,6 +20,11 @@ app.get("/", (req, res) => {
   res.send("🚀 Expense Tracker API is running...");
 });
 
+// Health check
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error("❌ Error:", err.message);
