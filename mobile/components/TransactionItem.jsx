@@ -15,30 +15,48 @@ const CATEGORY_ICONS = {
   Other: "ellipsis-horizontal",
 };
 
-export const TransactionItem = ({ item, onDelete }) => {
-  const isIncome = parseFloat(item.amount) > 0;
+export const TransactionItem = ({ item, onDelete, onEdit }) => {
+  if (!item || !item.amount) {
+    return null;
+  }
+  
+  const isIncome = item.type === 'income';
   const iconName = CATEGORY_ICONS[item.category] || "pricetag-outline";
+  const amount = parseFloat(item.amount);
 
   return (
     <View style={styles.transactionCard} key={item.id}>
-      <TouchableOpacity style={styles.transactionContent}>
+      <TouchableOpacity 
+        style={styles.transactionContent}
+        onPress={() => onEdit && onEdit(item.id)}
+      >
         <View style={styles.categoryIconContainer}>
           <Ionicons name={iconName} size={22} color={isIncome ? COLORS.income : COLORS.expense} />
         </View>
         <View style={styles.transactionLeft}>
           <Text style={styles.transactionTitle}>{item.title}</Text>
           <Text style={styles.transactionCategory}>{item.category}</Text>
+          {item.notes && (
+            <Text style={styles.transactionDate} numberOfLines={1}>
+              {item.notes}
+            </Text>
+          )}
         </View>
         <View style={styles.transactionRight}>
           <Text
             style={[styles.transactionAmount, { color: isIncome ? COLORS.income : COLORS.expense }]}
           >
-            {isIncome ? "+" : "-"}${Math.abs(parseFloat(item.amount)).toFixed(2)}
+            {isIncome ? "+" : "-"}₹{Math.abs(amount).toFixed(2)}
           </Text>
-          <Text style={styles.transactionDate}>{formatDate(item.created_at)}</Text>
+          <Text style={styles.transactionDate}>
+            {formatDate(item.transaction_date || item.created_at)}
+          </Text>
         </View>
       </TouchableOpacity>
-      <TouchableOpacity style={styles.deleteButton} onPress={() => onDelete(item.id)}>
+      <TouchableOpacity 
+        style={styles.deleteButton} 
+        onPress={() => onDelete && onDelete(item.id)}
+      >
         <Ionicons name="trash-outline" size={20} color={COLORS.expense} />
       </TouchableOpacity>
     </View>

@@ -1,7 +1,7 @@
 services:
   - type: web
     name: expense-tracker-api
-    env: node
+    runtime: node
     plan: free
     buildCommand: npm install
     startCommand: node index.js

@@ -11,11 +11,18 @@
       "distribution": "internal",
       "ios": {
         "simulator": false
+      },
+      "android": {
+        "buildType": "apk"
       }
     },
     "production": {
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://expense-tracker-api-yplc.onrender.com/api"
+        "EXPO_PUBLIC_API_URL": "https://expense-tracker-api-yplc.onrender.com/api",
+        "EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY": "@CLERK_PUBLISHABLE_KEY"
       }
     }
   },

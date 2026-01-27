@@ -94,6 +94,12 @@ export default function HomePage() {
               <Text style={styles.addButtonText}>Add</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              style={styles.addButton}
+              onPress={() => router.push("/settings")}
+            >
+              <Ionicons name="settings-outline" size={20} color={COLORS.white} />
+            </TouchableOpacity>
+            <TouchableOpacity
               style={styles.logoutButton}
               onPress={handleSignOut}
             >
@@ -105,6 +111,38 @@ export default function HomePage() {
         {/* Balance Card */}
         <BalanceCard summary={summary} />
 
+        {/* Quick Actions */}
+        <View style={styles.quickActions}>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push("/analytics")}
+          >
+            <Ionicons name="analytics" size={24} color={COLORS.primary} style={styles.quickActionIcon} />
+            <Text style={styles.quickActionText}>Analytics</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push("/budgets")}
+          >
+            <Ionicons name="wallet" size={24} color={COLORS.primary} style={styles.quickActionIcon} />
+            <Text style={styles.quickActionText}>Budgets</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push("/debts")}
+          >
+            <Ionicons name="card" size={24} color={COLORS.primary} style={styles.quickActionIcon} />
+            <Text style={styles.quickActionText}>Debts</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push("/savings")}
+          >
+            <Ionicons name="trending-up" size={24} color={COLORS.primary} style={styles.quickActionIcon} />
+            <Text style={styles.quickActionText}>Savings</Text>
+          </TouchableOpacity>
+        </View>
+
         {/* Recent Transactions */}
         <Text style={styles.sectionTitle}>Recent Transactions</Text>
       </View>
@@ -113,7 +151,11 @@ export default function HomePage() {
         data={transactions}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item }) => (
-          <TransactionItem item={item} onDelete={handleDelete} />
+          <TransactionItem 
+            item={item} 
+            onDelete={handleDelete}
+            onEdit={(id) => router.push(`/edit?id=${id}`)}
+          />
         )}
         ListEmptyComponent={<NoTransactionsFound />}
         contentContainerStyle={styles.listContainer}

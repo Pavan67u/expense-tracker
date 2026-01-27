@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect } from "react";
 import { View, ActivityIndicator, Text, StyleSheet, Platform } from "react-native";
 import { COLORS } from "@/constants/colors";
+import { ThemeProvider } from "@/context/ThemeContext";
 
 // Create a web-compatible token cache
 const createTokenCache = () => {
@@ -93,10 +94,12 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
-      <SafeAreaProvider>
-        <InitialLayout />
-        <StatusBar style="dark" />
-      </SafeAreaProvider>
+      <ThemeProvider>
+        <SafeAreaProvider>
+          <InitialLayout />
+          <StatusBar style="dark" />
+        </SafeAreaProvider>
+      </ThemeProvider>
     </ClerkProvider>
   );
 }

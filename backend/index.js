@@ -3,6 +3,12 @@ import express from "express";
 import dotenv from "dotenv";
 import cors from "cors";
 import transactionRoutes from "./routes/transactions.js";
+import budgetRoutes from "./routes/budgets.js";
+import debtRoutes from "./routes/debts.js";
+import savingsRoutes from "./routes/savings.js";
+import billRoutes from "./routes/bills.js";
+import preferencesRoutes from "./routes/preferences.js";
+import rulesRoutes from "./routes/rules.js";
 
 dotenv.config();
 
@@ -14,6 +20,12 @@ app.use(express.json()); // Parse incoming JSON
 
 // API Routes
 app.use("/api/transactions", transactionRoutes);
+app.use("/api/budgets", budgetRoutes);
+app.use("/api/debts", debtRoutes);
+app.use("/api/savings", savingsRoutes);
+app.use("/api/bills", billRoutes);
+app.use("/api/preferences", preferencesRoutes);
+app.use("/api/rules", rulesRoutes);
 
 // Root route
 app.get("/", (req, res) => {
@@ -46,8 +58,10 @@ server.on('error', (err) => {
 
 process.on('uncaughtException', (err) => {
   console.error('❌ Uncaught exception:', err);
+  process.exit(1);
 });
 
 process.on('unhandledRejection', (err) => {
   console.error('❌ Unhandled rejection:', err);
+  process.exit(1);
 });
