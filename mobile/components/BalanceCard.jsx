@@ -1,8 +1,13 @@
 import { View, Text } from "react-native";
-import { styles } from "../assets/styles/home.styles";
-import { COLORS } from "../constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 
 export const BalanceCard = ({ summary }) => {
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
+
   return (
     <View style={styles.balanceCard}>
       <Text style={styles.balanceTitle}>Total Balance</Text>

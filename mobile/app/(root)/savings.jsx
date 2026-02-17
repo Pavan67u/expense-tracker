@@ -13,14 +13,19 @@ import {
 } from "react-native";
 // removed duplicate React import
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/home.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 import { API_URL } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function SavingsScreen() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
+  const localStyles = createLocalStyles(COLORS);
   const [goals, setGoals] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -34,11 +39,11 @@ export default function SavingsScreen() {
   const loadDataFn = async () => {
     try {
       const response = await fetch(`${API_URL}/savings/${user.id}`);
-      
+
       if (!response.ok) {
         throw new Error("Failed to load savings goals");
       }
-      
+
       const data = await response.json();
       setGoals(data);
     } catch (error) {
@@ -78,14 +83,14 @@ export default function SavingsScreen() {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ user_id: user.id, amount }),
                 });
-                
+
                 if (!response.ok) {
                   throw new Error("Failed to add");
                 }
-                
+
                 loadData();
-            } catch (_error) {
-              Alert.alert("Error", "Failed to add money");
+              } catch (_error) {
+                Alert.alert("Error", "Failed to add money");
               }
             },
           },
@@ -109,11 +114,11 @@ export default function SavingsScreen() {
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({ user_id: user.id, amount: 10 }),
                 });
-                
+
                 if (!response.ok) {
                   throw new Error("Failed to add");
                 }
-                
+
                 loadData();
               } catch (_error) {
                 Alert.alert("Error", "Failed to update goal");
@@ -140,7 +145,7 @@ export default function SavingsScreen() {
         onPress={() => router.push(`/edit-savings?id=${item.id}`)}
       >
         <View style={{ flex: 1, gap: 6 }}>
-          <View style={[styles.transactionHeader, { alignItems: "flex-start" }]}> 
+          <View style={[styles.transactionHeader, { alignItems: "flex-start" }]}>
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={[styles.transactionTitle, localStyles.title]} numberOfLines={1}>{item.title}</Text>
               {item.description ? (
@@ -237,7 +242,7 @@ export default function SavingsScreen() {
   );
 }
 
-const localStyles = StyleSheet.create({
+const createLocalStyles = (COLORS) => StyleSheet.create({
   goalCard: {
     paddingVertical: 16,
     paddingHorizontal: 16,
@@ -262,7 +267,7 @@ const localStyles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
     borderWidth: 1,
     borderColor: COLORS.border,
   },

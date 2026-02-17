@@ -12,19 +12,22 @@ import {
 } from "react-native";
 import { useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/create.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createCreateStyles } from "@/assets/styles/create.styles";
 import { API_URL } from "@/constants/api";
+import { useNotifications } from "@/context/NotificationContext";
+import { checkBudgetAlerts } from "@/services/budgetAlertService";
 
 // Dynamic import to avoid lint errors if the module is missing during bundling
 const DateTimePicker = Platform.OS === "ios"
   ? (() => {
-      try {
-        return require("@react-native-community/datetimepicker").default;
-      } catch {
-        return null;
-      }
-    })()
+    try {
+      return require("@react-native-community/datetimepicker").default;
+    } catch {
+      return null;
+    }
+  })()
   : null;
 
 const CATEGORIES = [
@@ -42,6 +45,10 @@ const FREQUENCIES = ["daily", "weekly", "monthly", "yearly"];
 export default function CreateTransaction() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createCreateStyles(COLORS);
+  const { budgetAlertsEnabled } = useNotifications();
 
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -101,6 +108,17 @@ export default function CreateTransaction() {
 
       if (!response.ok) {
         throw new Error("Failed to create transaction");
+      }
+
+      // Check budget alerts after successful transaction
+      if (type === 'expense') {
+        await checkBudgetAlerts(
+          user?.id,
+          category,
+          parseFloat(amount),
+          type,
+          budgetAlertsEnabled
+        );
       }
 
       Alert.alert("Success", "Transaction added successfully", [

@@ -1,8 +1,8 @@
 // styles/create.styles.js
 import { StyleSheet } from "react-native";
-import { COLORS } from "../../constants/colors";
 
-export const styles = StyleSheet.create({
+// Export a function that creates styles based on the provided COLORS
+export const createCreateStyles = (COLORS) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -23,10 +23,10 @@ export const styles = StyleSheet.create({
     color: COLORS.text,
   },
   card: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.card,
     borderRadius: 12,
-    margin: 16,
-    padding: 16,
+    margin: 20,
+    padding: 20,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -34,10 +34,10 @@ export const styles = StyleSheet.create({
     elevation: 3,
   },
   heroCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.card,
     borderRadius: 18,
-    marginHorizontal: 16,
-    marginTop: 16,
+    marginHorizontal: 20,
+    marginTop: 20,
     marginBottom: 12,
     padding: 20,
     shadowColor: "#000",
@@ -47,9 +47,9 @@ export const styles = StyleSheet.create({
     elevation: 5,
   },
   sectionCard: {
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.card,
     borderRadius: 16,
-    marginHorizontal: 16,
+    marginHorizontal: 20,
     marginVertical: 14,
     marginBottom: 20,
     padding: 20,
@@ -76,7 +76,7 @@ export const styles = StyleSheet.create({
     padding: 14,
     fontSize: 16,
     color: COLORS.text,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
   },
   textArea: {
     minHeight: 100,
@@ -86,7 +86,7 @@ export const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 8,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
     color: COLORS.text,
   },
   button: {
@@ -112,7 +112,7 @@ export const styles = StyleSheet.create({
     padding: 12,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
   },
   dateText: {
     marginLeft: 12,
@@ -143,17 +143,39 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     marginVertical: 8,
   },
+  checkbox: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   checkboxLabel: {
     marginLeft: 8,
     fontSize: 14,
     color: COLORS.text,
   },
   frequencyContainer: {
-    borderWidth: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  frequencyButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1.2,
     borderColor: COLORS.border,
-    borderRadius: 8,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
+  },
+  frequencyButtonActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  frequencyButtonText: {
     color: COLORS.text,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  frequencyButtonTextActive: {
+    color: COLORS.white,
   },
   typeSelector: {
     flexDirection: "row",
@@ -168,11 +190,15 @@ export const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
   },
   typeButtonActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: COLORS.expense,
+    borderColor: COLORS.expense,
+  },
+  typeButtonActiveIncome: {
+    backgroundColor: COLORS.income,
+    borderColor: COLORS.income,
   },
   typeIcon: {
     marginRight: 8,
@@ -198,7 +224,7 @@ export const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
   },
   typePillActive: {
     backgroundColor: COLORS.primary,
@@ -212,9 +238,12 @@ export const styles = StyleSheet.create({
   typePillTextActive: {
     color: COLORS.white,
   },
+  typeIcon: {
+    marginRight: 8,
+  },
   heroLabel: {
     fontSize: 13,
-    color: COLORS.textSecondary,
+    color: COLORS.textLight,
     marginBottom: 6,
   },
   amountRow: {
@@ -246,7 +275,7 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
     borderWidth: 1.2,
     borderColor: COLORS.border,
   },
@@ -264,7 +293,7 @@ export const styles = StyleSheet.create({
     color: COLORS.white,
   },
   sectionHeader: {
-    marginBottom: 8,
+    marginBottom: 10,
   },
   sectionTitle: {
     fontSize: 18,
@@ -273,8 +302,8 @@ export const styles = StyleSheet.create({
   },
   sectionSub: {
     fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 2,
+    color: COLORS.textLight,
+    marginTop: 4,
   },
   categoryScroller: {
     marginTop: 4,
@@ -287,7 +316,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.2,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
     marginRight: 10,
   },
   chipActive: {
@@ -314,7 +343,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.2,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.inputBackground,
+    backgroundColor: COLORS.background,
   },
   frequencyChipActive: {
     backgroundColor: COLORS.primary,
@@ -350,17 +379,45 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
     fontSize: 15,
   },
-  sectionHeader: {
-    marginBottom: 10,
+  form: {
+    flex: 1,
+    padding: 16,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
+  inputGroup: {
+    marginBottom: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.text,
+    marginBottom: 8,
+  },
+  categoriesGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  categoryItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    gap: 8,
+  },
+  categoryItemActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  categoryText: {
+    fontSize: 13,
+    fontWeight: "600",
     color: COLORS.text,
   },
-  sectionSub: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 4,
+  categoryTextActive: {
+    color: COLORS.white,
   },
 });

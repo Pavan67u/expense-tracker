@@ -12,8 +12,9 @@ import {
   Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/create.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createCreateStyles } from "@/assets/styles/create.styles";
 import { API_URL } from "@/constants/api";
 
 const DateTimePicker = Platform.OS === "ios"
@@ -25,6 +26,9 @@ export default function EditSavingsGoal() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const goalId = params.id;
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createCreateStyles(COLORS);
 
   const [title, setTitle] = useState("");
   const [targetAmount, setTargetAmount] = useState("");

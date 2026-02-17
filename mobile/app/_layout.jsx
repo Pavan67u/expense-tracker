@@ -5,7 +5,10 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect } from "react";
 import { View, ActivityIndicator, Text, StyleSheet, Platform } from "react-native";
 import { COLORS } from "@/constants/colors";
-import { ThemeProvider } from "@/context/ThemeContext";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { NotificationProvider } from "@/context/NotificationContext";
+import { BiometricProvider, useBiometrics } from "@/context/BiometricContext";
+import BiometricAuthScreen from "@/components/BiometricAuthScreen";
 
 // Create a web-compatible token cache
 const createTokenCache = () => {
@@ -80,6 +83,12 @@ function InitialLayout() {
   return <Slot />;
 }
 
+// Wrapper component to access context
+function ThemedStatusBar() {
+  const { isDarkMode } = useTheme();
+  return <StatusBar style={isDarkMode ? "light" : "dark"} />;
+}
+
 export default function RootLayout() {
   const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY;
 
@@ -95,12 +104,31 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache}>
       <ThemeProvider>
-        <SafeAreaProvider>
-          <InitialLayout />
-          <StatusBar style="dark" />
-        </SafeAreaProvider>
+        <NotificationProvider>
+          <BiometricProvider>
+            <SafeAreaProvider>
+              <BiometricWrapper>
+                <InitialLayout />
+                <ThemedStatusBar />
+              </BiometricWrapper>
+            </SafeAreaProvider>
+          </BiometricProvider>
+        </NotificationProvider>
       </ThemeProvider>
     </ClerkProvider>
+  );
+}
+
+// Wrapper component to access context
+function BiometricWrapper({ children }) {
+  const { isLocked } = useBiometrics();
+  return (
+    <>
+      <View style={{ flex: 1 }}>
+        {children}
+      </View>
+      {isLocked && <BiometricAuthScreen />}
+    </>
   );
 }
 

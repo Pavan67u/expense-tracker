@@ -299,7 +299,11 @@ router.get("/export/:userId/csv", async (req, res) => {
     res.send(csv);
   } catch (err) {
     console.error("❌ Error exporting transactions:", err);
-    res.status(500).json({ error: "Server error" });
+    // Log to file for debugging
+    import('fs').then(fs => {
+      fs.writeFileSync('error.log', `${new Date().toISOString()} - Export Error: ${err.message}\n${err.stack}\n---\n`, { flag: 'a' });
+    });
+    res.status(500).json({ error: "Server error: " + err.message });
   }
 });
 

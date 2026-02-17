@@ -11,4 +11,4 @@
 // export const API_URL = "http://192.168.x.x:5000/api";
 
 // Default: Local development
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://localhost:5000/api";
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://localhost:5001/api";

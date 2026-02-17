@@ -1,24 +1,34 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useUser } from "@clerk/clerk-expo";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import { View, Text, FlatList, TouchableOpacity, RefreshControl, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/home.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 import { API_URL } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function BudgetsScreen() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
   const [budgetStatus, setBudgetStatus] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [period, setPeriod] = useState("monthly");
 
+  const isFirstLoad = useRef(true);
+
   const loadData = useCallback(async () => {
     try {
-      setIsLoading(true);
+      // Show loading only on first load or explicit refresh (pull-to-refresh)
+      if (isFirstLoad.current || refreshing) {
+        setIsLoading(true);
+      }
+
       const statusRes = await fetch(`${API_URL}/budgets/status/${user.id}?period=${period}`);
       if (!statusRes.ok) {
         throw new Error("Failed to load budgets");
@@ -31,14 +41,17 @@ export default function BudgetsScreen() {
     } finally {
       setIsLoading(false);
       setRefreshing(false);
+      isFirstLoad.current = false;
     }
-  }, [user?.id, period]);
+  }, [user?.id, period, refreshing]);
 
-  useEffect(() => {
-    if (user?.id) {
-      loadData();
-    }
-  }, [user?.id, loadData]);
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.id) {
+        loadData();
+      }
+    }, [user?.id, loadData])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -81,61 +94,78 @@ export default function BudgetsScreen() {
     const pacingLabel = isOverBudget
       ? "Over budget"
       : paceDelta > 5
-      ? "Behind pace"
-      : paceDelta < -5
-      ? "Ahead of pace"
-      : "On pace";
+        ? "Behind pace"
+        : paceDelta < -5
+          ? "Ahead of pace"
+          : "On pace";
 
     return (
       <TouchableOpacity
         style={[
           styles.transactionCard,
-          { borderLeftWidth: 4, borderLeftColor: isOverBudget ? COLORS.expense : isWarning ? "#FFA500" : COLORS.income }
+          {
+            borderLeftWidth: 4,
+            borderLeftColor: isOverBudget ? COLORS.expense : isWarning ? "#FFA500" : COLORS.income,
+            marginBottom: 16, // Increase bottom margin between cards
+          }
         ]}
         onLongPress={() => handleDelete(item.id)}
+        onPress={() => router.push({
+          pathname: "/edit-budget",
+          params: {
+            id: item.id,
+            category: item.category,
+            amount: item.budget_amount,
+            period: item.period
+          }
+        })}
       >
-        <View style={{ flex: 1 }}>
-          <Text style={styles.transactionTitle}>{item.category}</Text>
-          <Text style={[styles.transactionDate, { marginTop: 2 }]}>
+        <View style={{ flex: 1, padding: 16 }}>
+          <Text style={[styles.transactionTitle, { fontSize: 16, marginBottom: 4 }]}>{item.category}</Text>
+          <Text style={[styles.transactionDate, { marginTop: 4, marginBottom: 12 }]}>
             {pacingLabel} · {daysElapsed}/{daysTotal} days
           </Text>
-          <View style={{ marginTop: 8 }}>
+          <View style={{ gap: 12 }}>
             {/* Spend vs budget bar */}
-            <View style={styles.progressBarContainer}>
-              <View
-                style={[
-                  styles.progressBar,
-                  {
-                    width: `${Math.min(percentageUsed, 100)}%`,
-                    backgroundColor: isOverBudget ? COLORS.expense : isWarning ? "#FFA500" : COLORS.income,
-                  },
-                ]}
-              />
-            </View>
-            <View style={styles.budgetInfo}>
-              <Text style={styles.budgetText}>
-                ₹{parseFloat(item.spent_amount || 0).toFixed(2)} / ₹{parseFloat(item.budget_amount || 0).toFixed(2)}
-              </Text>
-              <Text
-                style={[
-                  styles.budgetPercentage,
-                  { color: isOverBudget ? COLORS.expense : COLORS.textSecondary },
-                ]}
-              >
-                {percentageUsed.toFixed(0)}%
-              </Text>
+            <View>
+              <View style={[styles.progressBarContainer, { height: 10 }]}>
+                <View
+                  style={[
+                    styles.progressBar,
+                    {
+                      width: `${Math.min(percentageUsed, 100)}%`,
+                      backgroundColor: isOverBudget ? COLORS.expense : isWarning ? "#FFA500" : COLORS.income,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={[styles.budgetInfo, { marginTop: 8 }]}>
+                <Text style={[styles.budgetText, { fontSize: 15 }]}>
+                  ₹{parseFloat(item.spent_amount || 0).toFixed(2)} / ₹{parseFloat(item.budget_amount || 0).toFixed(2)}
+                </Text>
+                <Text
+                  style={[
+                    styles.budgetPercentage,
+                    { color: isOverBudget ? COLORS.expense : COLORS.textSecondary, fontWeight: '600' },
+                  ]}
+                >
+                  {percentageUsed.toFixed(0)}%
+                </Text>
+              </View>
             </View>
 
             {/* Pace bar */}
-            <View style={[styles.progressBarContainer, { marginTop: 6 }]}>
-              <View
-                style={[
-                  styles.progressBar,
-                  { width: `${Math.min(pacePercent, 100)}%`, backgroundColor: COLORS.border },
-                ]}
-              />
+            <View>
+              <View style={[styles.progressBarContainer, { marginTop: 0 }]}>
+                <View
+                  style={[
+                    styles.progressBar,
+                    { width: `${Math.min(pacePercent, 100)}%`, backgroundColor: COLORS.border },
+                  ]}
+                />
+              </View>
+              <Text style={[styles.transactionDate, { marginTop: 6 }]}>Pace: {pacePercent.toFixed(0)}% of period elapsed</Text>
             </View>
-            <Text style={[styles.transactionDate, { marginTop: 2 }]}>Pace: {pacePercent.toFixed(0)}% of period elapsed</Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -177,7 +207,7 @@ export default function BudgetsScreen() {
         data={budgetStatus}
         renderItem={renderBudgetItem}
         keyExtractor={(item) => item.id?.toString() || Math.random().toString()}
-        contentContainerStyle={{ padding: 16 }}
+        contentContainerStyle={{ padding: 20 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>

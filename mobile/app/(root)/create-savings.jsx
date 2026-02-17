@@ -12,14 +12,18 @@ import {
 } from "react-native";
 import { useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/create.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createCreateStyles } from "@/assets/styles/create.styles";
 import { API_URL } from "@/constants/api";
 import DateTimePicker from "@react-native-community/datetimepicker";
 
 export default function CreateSavingsGoal() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createCreateStyles(COLORS);
 
   const [title, setTitle] = useState("");
   const [targetAmount, setTargetAmount] = useState("");

@@ -3,6 +3,7 @@ const coffeeTheme = {
   primary: "#8B593E",
   background: "#FFF8F3",
   text: "#4A3428",
+  textSecondary: "#9A8478",
   border: "#E5D3B7",
   white: "#FFFFFF",
   textLight: "#9A8478",
@@ -16,6 +17,7 @@ const forestTheme = {
   primary: "#2E7D32",
   background: "#E8F5E9",
   text: "#1B5E20",
+  textSecondary: "#66BB6A",
   border: "#C8E6C9",
   white: "#FFFFFF",
   textLight: "#66BB6A",
@@ -29,6 +31,7 @@ const purpleTheme = {
   primary: "#6A1B9A",
   background: "#F3E5F5",
   text: "#4A148C",
+  textSecondary: "#BA68C8",
   border: "#D1C4E9",
   white: "#FFFFFF",
   textLight: "#BA68C8",
@@ -42,6 +45,7 @@ const oceanTheme = {
   primary: "#0277BD",
   background: "#E1F5FE",
   text: "#01579B",
+  textSecondary: "#4FC3F7",
   border: "#B3E5FC",
   white: "#FFFFFF",
   textLight: "#4FC3F7",
@@ -51,12 +55,32 @@ const oceanTheme = {
   shadow: "#000000",
 };
 
+const darkTheme = {
+  primary: "#4CAF50",
+  background: "#121212",
+  text: "#FFFFFF",
+  textSecondary: "#B0B0B0",
+  border: "#2C2C2C",
+  white: "#FFFFFF",
+  textLight: "#81C784",
+  expense: "#EF5350",
+  income: "#66BB6A",
+  card: "#1E1E1E",
+  shadow: "#000000",
+};
+
 export const THEMES = {
   coffee: coffeeTheme,
   forest: forestTheme,
   purple: purpleTheme,
   ocean: oceanTheme,
+  dark: darkTheme,
 };
 
-// 👇 change this to switch theme
+// Function to get colors based on dark mode
+export const getColors = (isDarkMode) => {
+  return isDarkMode ? THEMES.dark : THEMES.forest;
+};
+
+// Default export for backwards compatibility
 export const COLORS = THEMES.forest;

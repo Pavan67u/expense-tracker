@@ -1,8 +1,8 @@
 // styles/home.styles.js
 import { StyleSheet } from "react-native";
-import { COLORS } from "../../constants/colors";
 
-export const styles = StyleSheet.create({
+// Export a function that creates styles based on the provided COLORS
+export const createStyles = (COLORS) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -303,7 +303,7 @@ export const styles = StyleSheet.create({
   },
   budgetPercentage: {
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: COLORS.textSecondary || COLORS.textLight,
   },
   summaryContainer: {
     flexDirection: 'row',
@@ -373,7 +373,7 @@ export const styles = StyleSheet.create({
   },
   emptySubtext: {
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: COLORS.textSecondary || COLORS.textLight,
     marginTop: 8,
     textAlign: 'center',
   },
@@ -468,7 +468,7 @@ export const styles = StyleSheet.create({
   },
   categoryBreakdownCount: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textSecondary || COLORS.textLight,
     marginTop: 4,
   },
   trendItem: {
@@ -526,7 +526,7 @@ export const styles = StyleSheet.create({
   },
   topExpenseCategory: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textSecondary || COLORS.textLight,
     marginTop: 2,
   },
   topExpenseRight: {
@@ -538,7 +538,7 @@ export const styles = StyleSheet.create({
   },
   topExpenseDate: {
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: COLORS.textSecondary || COLORS.textLight,
     marginTop: 2,
   },
   transactionHeader: {

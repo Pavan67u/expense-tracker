@@ -1,7 +1,8 @@
 import { View, Text, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "../assets/styles/home.styles";
-import { COLORS } from "../constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 import { formatDate } from "../lib/utils";
 
 // Map categories to their respective icons
@@ -16,17 +17,21 @@ const CATEGORY_ICONS = {
 };
 
 export const TransactionItem = ({ item, onDelete, onEdit }) => {
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
+
   if (!item || !item.amount) {
     return null;
   }
-  
+
   const isIncome = item.type === 'income';
   const iconName = CATEGORY_ICONS[item.category] || "pricetag-outline";
   const amount = parseFloat(item.amount);
 
   return (
     <View style={styles.transactionCard} key={item.id}>
-      <TouchableOpacity 
+      <TouchableOpacity
         style={styles.transactionContent}
         onPress={() => onEdit && onEdit(item.id)}
       >
@@ -53,8 +58,8 @@ export const TransactionItem = ({ item, onDelete, onEdit }) => {
           </Text>
         </View>
       </TouchableOpacity>
-      <TouchableOpacity 
-        style={styles.deleteButton} 
+      <TouchableOpacity
+        style={styles.deleteButton}
         onPress={() => onDelete && onDelete(item.id)}
       >
         <Ionicons name="trash-outline" size={20} color={COLORS.expense} />

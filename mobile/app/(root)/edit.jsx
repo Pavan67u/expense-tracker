@@ -12,8 +12,9 @@ import {
 } from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/create.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createCreateStyles } from "@/assets/styles/create.styles";
 import { API_URL } from "@/constants/api";
 // Use dynamic import to avoid lint error if module isn't installed
 const DateTimePicker = Platform.OS === 'ios' ? (() => { try { return require('@react-native-community/datetimepicker').default; } catch { return null; } })() : null;
@@ -33,6 +34,9 @@ export default function EditTransaction() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const transactionId = params.id;
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createCreateStyles(COLORS);
 
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -53,7 +57,7 @@ export default function EditTransaction() {
   // Precompute constants to avoid inline string literals in JSX
   const isExpenseType = type === 'expense';
   const nonIncomeCats = CATEGORIES.filter(cat => cat.name !== 'Income');
-  const FREQUENCIES = ['daily','weekly','monthly','yearly'];
+  const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'];
 
   const fetchTransaction = useCallback(async () => {
     if (!user?.id || !transactionId) {
@@ -63,11 +67,11 @@ export default function EditTransaction() {
 
     try {
       const response = await fetch(`${API_URL}/transactions/${user?.id}/${transactionId}`);
-      
+
       if (!response.ok) {
         throw new Error("Transaction not found");
       }
-      
+
       const transaction = await response.json();
 
       const tagsValue = Array.isArray(transaction.tags)
@@ -75,7 +79,7 @@ export default function EditTransaction() {
         : typeof transaction.tags === "string"
           ? transaction.tags
           : "";
-      
+
       setTitle(transaction.title);
       setAmount(transaction.amount.toString());
       setCategory(transaction.category);
@@ -121,7 +125,7 @@ export default function EditTransaction() {
 
     try {
       const tagsArray = tags.trim() ? tags.split(',').map(t => t.trim()) : [];
-      
+
       const response = await fetch(`${API_URL}/transactions/${transactionId}`, {
         method: "PUT",
         headers: {

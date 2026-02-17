@@ -1,8 +1,8 @@
 // styles/auth.styles.js
 import { StyleSheet } from "react-native";
-import { COLORS } from "../../constants/colors";
 
-export const styles = StyleSheet.create({
+// Export a function that creates styles based on the provided COLORS
+export const createAuthStyles = (COLORS) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
@@ -22,7 +22,7 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
   input: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.card,
     borderRadius: 12,
     padding: 15,
     marginBottom: 16,
@@ -77,7 +77,7 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
   verificationInput: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.card,
     borderRadius: 12,
     padding: 15,
     marginBottom: 16,
@@ -92,7 +92,7 @@ export const styles = StyleSheet.create({
 
   // 🔴 Error styles
   errorBox: {
-    backgroundColor: "#FFE5E5",
+    backgroundColor: COLORS.background,
     padding: 12,
     borderRadius: 8,
     borderLeftWidth: 4,

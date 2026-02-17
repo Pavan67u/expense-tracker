@@ -6,30 +6,40 @@ import {
   TouchableOpacity,
   Alert,
 } from "react-native";
-import { useEffect, useState, useCallback } from "react";
-import { styles } from "@/assets/styles/home.styles";
-import { COLORS } from "@/constants/colors";
+import { useState, useCallback, useRef } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter, useFocusEffect } from "expo-router";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 import { API_URL } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 
 export default function AnalyticsScreen() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
+
   const [analytics, setAnalytics] = useState(null);
   const [period, setPeriod] = useState('month');
   const [isLoading, setIsLoading] = useState(true);
 
+  const isFirstLoad = useRef(true);
+
   const loadData = useCallback(async () => {
     try {
-      setIsLoading(true);
+      if (isFirstLoad.current) {
+        setIsLoading(true);
+      }
+
       const response = await fetch(`${API_URL}/transactions/analytics/${user.id}?period=${period}`);
-      
+
       if (!response.ok) {
         throw new Error("Failed to load analytics");
       }
-      
+
       const data = await response.json();
       setAnalytics(data);
     } catch (error) {
@@ -37,15 +47,17 @@ export default function AnalyticsScreen() {
       Alert.alert("Error", "Failed to load analytics");
     } finally {
       setIsLoading(false);
+      isFirstLoad.current = false;
     }
   }, [user?.id, period]);
 
-  useEffect(() => {
-    if (user?.id) {
-      loadData();
-    }
-  }, [loadData, user?.id]);
-
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.id) {
+        loadData();
+      }
+    }, [loadData, user?.id])
+  );
 
   if (isLoading) {
     return <PageLoader />;
@@ -69,10 +81,10 @@ export default function AnalyticsScreen() {
 
   const maxTrendValue = monthlyTrend.length
     ? Math.max(
-        ...monthlyTrend.map((item) =>
-          Math.max(parseFloat(item.income || 0), parseFloat(item.expenses || 0))
-        )
+      ...monthlyTrend.map((item) =>
+        Math.max(parseFloat(item.income || 0), parseFloat(item.expenses || 0))
       )
+    )
     : 1;
 
   const renderTrendChart = () => {

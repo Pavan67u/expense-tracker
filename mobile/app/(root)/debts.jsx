@@ -11,14 +11,18 @@ import {
 } from "react-native";
 // removed duplicate React import
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/home.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 import { API_URL } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function DebtsScreen() {
   const { user } = useUser();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
   const [debts, setDebts] = useState([]);
   const [summary, setSummary] = useState(null);
   const [filterType, setFilterType] = useState('all'); // 'all', 'owed_to_me', 'i_owe'
@@ -77,11 +81,11 @@ export default function DebtsScreen() {
           onPress: async () => {
             try {
               const response = await fetch(`${API_URL}/debts/${id}/settle`, { method: "PATCH" });
-              
+
               if (!response.ok) {
                 throw new Error("Failed to settle");
               }
-              
+
               loadDataFn();
             } catch (_error) {
               Alert.alert("Error", "Failed to settle debt");

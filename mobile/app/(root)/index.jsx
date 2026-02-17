@@ -1,5 +1,5 @@
 import { useUser, useAuth } from "@clerk/clerk-expo";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import {
   View,
   Text,
@@ -7,33 +7,45 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
-  Image,
 } from "react-native";
-import { useEffect, useState } from "react";
+import { useState, useCallback } from "react";
 import { Ionicons } from "@expo/vector-icons";
-import { styles } from "@/assets/styles/home.styles";
-import { COLORS } from "@/constants/colors";
+import { getColors } from "@/constants/colors";
 import { useTransactions } from "@/hooks/useTransactions";
 import { BalanceCard } from "@/components/BalanceCard";
 import { TransactionItem } from "@/components/TransactionItem";
 import NoTransactionsFound from "@/components/NoTransactionsFound";
 import PageLoader from "@/components/PageLoader";
+import { UserAvatar } from "@/components/UserAvatar";
+import { ProfileModal } from "@/components/ProfileModal";
+import SettingsScreen from "./settings";
+import { useTheme } from "@/context/ThemeContext";
+import { createStyles } from "@/assets/styles/home.styles";
 
 export default function HomePage() {
   const { user } = useUser();
   const { signOut } = useAuth();
   const router = useRouter();
+  const { isDarkMode } = useTheme();
+
+  // Get dynamic colors and styles based on theme
+  const COLORS = getColors(isDarkMode);
+  const styles = createStyles(COLORS);
   const [refreshing, setRefreshing] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   const userId = user?.id;
   const { transactions, summary, isLoading, loadData, deleteTransaction } =
     useTransactions(userId);
 
-  useEffect(() => {
-    if (userId) {
-      loadData();
-    }
-  }, [userId, loadData]);
+  // Auto-refresh when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      if (userId) {
+        loadData();
+      }
+    }, [userId, loadData])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -73,10 +85,10 @@ export default function HomePage() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Image
-              source={require("@/assets/images/logo.png")}
-              style={styles.headerLogo}
-              resizeMode="contain"
+            <UserAvatar
+              user={user}
+              size={44}
+              onPress={() => setShowProfileModal(true)}
             />
             <View style={styles.welcomeContainer}>
               <Text style={styles.welcomeText}>Welcome,</Text>
@@ -92,12 +104,6 @@ export default function HomePage() {
             >
               <Ionicons name="add" size={20} color={COLORS.white} />
               <Text style={styles.addButtonText}>Add</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={() => router.push("/settings")}
-            >
-              <Ionicons name="settings-outline" size={20} color={COLORS.white} />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.logoutButton}
@@ -151,8 +157,8 @@ export default function HomePage() {
         data={transactions}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item }) => (
-          <TransactionItem 
-            item={item} 
+          <TransactionItem
+            item={item}
             onDelete={handleDelete}
             onEdit={(id) => router.push(`/edit?id=${id}`)}
           />
@@ -169,6 +175,15 @@ export default function HomePage() {
           />
         }
       />
+
+      {/* Profile Modal with Settings */}
+      <ProfileModal
+        visible={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        user={user}
+      >
+        <SettingsScreen />
+      </ProfileModal>
     </View>
   );
 }
