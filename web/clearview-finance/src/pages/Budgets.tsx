@@ -1,24 +1,45 @@
+import { useState } from "react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { sampleBudgets, CATEGORIES } from "@/lib/sample-data";
-import { getBudgetStatus } from "@/lib/api";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, Plus } from "lucide-react";
-import { motion } from "framer-motion";
+import { getBudgetStatus, createBudget, deleteBudget } from "@/lib/api";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Plus, X, Trash2 } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+
+const USER_ID = "2";
 
 const Budgets = () => {
   const navigate = useNavigate();
-  const userId = '2';
+  const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [newCategory, setNewCategory] = useState("");
+  const [newAmount, setNewAmount] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const { data: budgetRows } = useQuery({
-    queryKey: ['budgetStatus', userId],
-    queryFn: () => getBudgetStatus(userId, 'monthly'),
+    queryKey: ['budgetStatus', USER_ID],
+    queryFn: () => getBudgetStatus(USER_ID, 'monthly'),
   });
 
-  // If backend returns data use it, otherwise fall back to sample
+  const createMutation = useMutation({
+    mutationFn: () => createBudget({ user_id: USER_ID, category: newCategory, amount: Number(newAmount), period: "monthly" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['budgetStatus'] });
+      setShowForm(false);
+      setNewCategory("");
+      setNewAmount("");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => deleteBudget(id, USER_ID),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgetStatus'] }),
+  });
+
   const budgets = budgetRows && budgetRows.length > 0
     ? budgetRows.map((b: any) => ({
-        id: b.id,
+        id: String(b.id),
         name: b.category,
         category: b.category,
         limit: Number(b.budget_amount),
@@ -40,7 +61,7 @@ const Budgets = () => {
             </button>
             <h1 className="text-lg font-bold text-foreground">Budgets</h1>
           </div>
-          <button className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
+          <button onClick={() => setShowForm(true)} className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
             <Plus className="w-5 h-5 text-primary-foreground" />
           </button>
         </div>
@@ -85,9 +106,14 @@ const Budgets = () => {
                     <p className="text-sm font-semibold text-foreground">{budget.name}</p>
                     <p className="text-xs text-muted-foreground">{budget.category}</p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-foreground">₹{budget.spent.toLocaleString("en-IN")}</p>
-                    <p className="text-[10px] text-muted-foreground">of ₹{budget.limit.toLocaleString("en-IN")}</p>
+                  <div className="text-right flex items-center gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-foreground">₹{budget.spent.toLocaleString("en-IN")}</p>
+                      <p className="text-[10px] text-muted-foreground">of ₹{budget.limit.toLocaleString("en-IN")}</p>
+                    </div>
+                    <button onClick={() => deleteMutation.mutate(budget.id)} className="w-7 h-7 rounded-lg bg-accent flex items-center justify-center">
+                      <Trash2 className="w-3 h-3 text-muted-foreground" />
+                    </button>
                   </div>
                 </div>
                 <div className="h-1.5 rounded-full bg-accent overflow-hidden">
@@ -110,6 +136,37 @@ const Budgets = () => {
             );
           })}
         </div>
+
+        {/* Create Budget Modal */}
+        <AnimatePresence>
+          {showForm && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/50 z-50 flex items-end justify-center">
+              <motion.div initial={{ y: 300 }} animate={{ y: 0 }} exit={{ y: 300 }} className="w-full max-w-[430px] bg-card rounded-t-3xl p-5 space-y-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-base font-bold text-foreground">New Budget</h2>
+                  <button onClick={() => { setShowForm(false); setNewCategory(""); setNewAmount(""); }}>
+                    <X className="w-5 h-5 text-muted-foreground" />
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground mb-1.5 block">Category</label>
+                  <div className="flex flex-wrap gap-2">
+                    {CATEGORIES.filter(c => !["Salary", "Freelance", "Investment"].includes(c.name)).map((cat) => (
+                      <button key={cat.name} onClick={() => setNewCategory(cat.name)} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${newCategory === cat.name ? "bg-primary text-primary-foreground shadow-sm" : "bg-accent text-muted-foreground"}`}>
+                        <span>{cat.icon}</span>
+                        {cat.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input type="number" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} placeholder="Monthly limit (₹)" className="w-full bg-accent rounded-xl px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground/50 outline-none" />
+                <motion.button whileTap={{ scale: 0.97 }} disabled={saving || !newCategory || !newAmount} onClick={() => { setSaving(true); createMutation.mutate(); setSaving(false); }} className="w-full py-4 rounded-2xl bg-primary text-primary-foreground text-base font-bold shadow-lg disabled:opacity-50">
+                  {saving ? "Saving..." : "Create Budget"}
+                </motion.button>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </MobileLayout>
   );

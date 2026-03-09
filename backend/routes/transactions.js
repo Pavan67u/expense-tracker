@@ -179,10 +179,14 @@ router.get("/analytics/:userId", async (req, res) => {
       );
     }
 
+    // Fetch DB-side CURRENT_DATE so buckets align with the SQL date filters
+    const dbNowResult = await pool.query("SELECT CURRENT_DATE as now");
+    const dbNow = new Date(dbNowResult.rows[0].now);
+
     // Ensure we return a fixed number of buckets (6) for the frontend chart
     function buildBuckets(periodKey, rows) {
       const buckets = [];
-      const now = new Date();
+      const now = dbNow;
       if (periodKey === 'week') {
         // 6 weeks ending this week
         for (let i = 5; i >= 0; i--) {

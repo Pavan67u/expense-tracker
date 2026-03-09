@@ -23,8 +23,8 @@ function toTransaction(row: any): Transaction {
 async function request<T = any>(path: string, opts: RequestInit = {}): Promise<T> {
   const url = `${API_BASE}${path}`;
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
     ...opts,
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
   });
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
@@ -61,8 +61,8 @@ export function updateTransaction(id: string, payload: Record<string, any>) {
   return request<any>(`/transactions/${enc(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
 }
 
-export function deleteTransaction(id: string) {
-  return request<any>(`/transactions/${enc(id)}`, { method: 'DELETE' });
+export function deleteTransaction(id: string, userId = '2') {
+  return request<any>(`/transactions/${enc(id)}`, { method: 'DELETE', body: JSON.stringify({ user_id: userId }) });
 }
 
 // ─── Analytics & Summary ────────────────────────────────────────────
@@ -110,8 +110,71 @@ export function updateBudget(id: string, payload: Record<string, any>) {
   return request<any>(`/budgets/${enc(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
 }
 
-export function deleteBudget(id: string) {
-  return request<any>(`/budgets/${enc(id)}`, { method: 'DELETE' });
+export function deleteBudget(id: string, userId = '2') {
+  return request<any>(`/budgets/${enc(id)}`, { method: 'DELETE', body: JSON.stringify({ user_id: userId }) });
+}
+
+// ─── Health ─────────────────────────────────────────────────────────
+// ─── Debts ──────────────────────────────────────────────────────────
+export function getDebts(userId = '2') {
+  return request<any[]>(`/debts/${enc(userId)}`).then(rows =>
+    rows.map(d => ({ ...d, type: d.type === 'i_owe' ? 'owe' : d.type === 'owed_to_me' ? 'owed' : d.type }))
+  );
+}
+export function getDebtSummary(userId = '2') {
+  return request<any>(`/debts/summary/${enc(userId)}`);
+}
+export function createDebt(payload: { user_id: string; person_name: string; amount: number; type: 'owe' | 'owed'; description?: string; due_date?: string }) {
+  const mapped = { ...payload, type: payload.type === 'owe' ? 'i_owe' : 'owed_to_me' };
+  return request<any>('/debts', { method: 'POST', body: JSON.stringify(mapped) });
+}
+export function updateDebt(id: string, payload: Record<string, any>) {
+  return request<any>(`/debts/${enc(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+}
+export function deleteDebt(id: string, userId: string) {
+  return request<any>(`/debts/${enc(id)}`, { method: 'DELETE', body: JSON.stringify({ user_id: userId }) });
+}
+
+// ─── Savings Goals ──────────────────────────────────────────────────
+export function getSavingsGoals(userId = '2') {
+  return request<any[]>(`/savings/${enc(userId)}`).then(rows =>
+    rows.map(g => ({ ...g, name: g.title || g.name }))
+  );
+}
+export function createSavingsGoal(payload: { user_id: string; name: string; target_amount: number; current_amount?: number; deadline?: string }) {
+  const mapped = { ...payload, title: payload.name };
+  return request<any>('/savings', { method: 'POST', body: JSON.stringify(mapped) });
+}
+export function updateSavingsGoal(id: string, payload: Record<string, any>) {
+  return request<any>(`/savings/${enc(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+}
+export function addToSavingsGoal(id: string, userId: string, amount: number) {
+  return request<any>(`/savings/${enc(id)}/add`, { method: 'PATCH', body: JSON.stringify({ user_id: userId, amount }) });
+}
+export function deleteSavingsGoal(id: string, userId: string) {
+  return request<any>(`/savings/${enc(id)}`, { method: 'DELETE', body: JSON.stringify({ user_id: userId }) });
+}
+
+// ─── Recurring Bills ────────────────────────────────────────────────
+export function getBills(userId = '2') {
+  return request<any[]>(`/bills/${enc(userId)}`).then(rows =>
+    rows.map(b => ({ ...b, name: b.title || b.name, frequency: b.recurring_frequency || b.frequency }))
+  );
+}
+export function getUpcomingBills(userId = '2') {
+  return request<any[]>(`/bills/upcoming/${enc(userId)}`).then(rows =>
+    rows.map(b => ({ ...b, name: b.title || b.name, frequency: b.recurring_frequency || b.frequency }))
+  );
+}
+export function createBill(payload: { user_id: string; name: string; amount: number; category?: string; due_date?: string; frequency?: string }) {
+  const mapped = { ...payload, title: payload.name, is_recurring: !!payload.frequency, recurring_frequency: payload.frequency };
+  return request<any>('/bills', { method: 'POST', body: JSON.stringify(mapped) });
+}
+export function updateBill(id: string, payload: Record<string, any>) {
+  return request<any>(`/bills/${enc(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+}
+export function deleteBill(id: string, userId: string) {
+  return request<any>(`/bills/${enc(id)}`, { method: 'DELETE', body: JSON.stringify({ user_id: userId }) });
 }
 
 // ─── Health ─────────────────────────────────────────────────────────
@@ -129,6 +192,9 @@ const api = {
   getTransactions, getTransaction, createTransaction, updateTransaction, deleteTransaction,
   getAnalytics, getSummary, searchTransactions, detectRecurring, exportCsv,
   getBudgets, getBudgetStatus, createBudget, updateBudget, deleteBudget,
+  getDebts, getDebtSummary, createDebt, updateDebt, deleteDebt,
+  getSavingsGoals, createSavingsGoal, updateSavingsGoal, addToSavingsGoal, deleteSavingsGoal,
+  getBills, getUpcomingBills, createBill, updateBill, deleteBill,
   checkHealth,
 };
 export default api;

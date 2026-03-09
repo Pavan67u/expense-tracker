@@ -2,37 +2,30 @@ import { MobileLayout } from "@/components/expense/MobileLayout";
 import { ChevronLeft, ChevronRight, Moon, Bell, Shield, Download, LogOut, Globe } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import * as api from "@/lib/api";
 
 const USER_ID = '2';
 
-const settingsGroups = [
-  {
-    title: "General",
-    items: [
-      { icon: Globe, label: "Currency", value: "INR (₹)" },
-      { icon: Moon, label: "Dark Mode", toggle: true },
-      { icon: Bell, label: "Notifications", toggle: true },
-    ],
-  },
-  {
-    title: "Security",
-    items: [
-      { icon: Shield, label: "Biometric Lock" },
-    ],
-  },
-  {
-    title: "Data",
-    items: [
-      { icon: Download, label: "Export CSV", action: "export-csv" },
-    ],
-  },
-];
-
 const SettingsPage = () => {
   const navigate = useNavigate();
   const [exporting, setExporting] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => document.documentElement.classList.contains("dark"));
+  const [notifications, setNotifications] = useState(() => localStorage.getItem("notifications") !== "false");
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+      localStorage.setItem("theme", "light");
+    }
+  }, [darkMode]);
+
+  useEffect(() => {
+    localStorage.setItem("notifications", notifications ? "true" : "false");
+  }, [notifications]);
 
   const handleExportCsv = async () => {
     try {
@@ -46,9 +39,41 @@ const SettingsPage = () => {
     }
   };
 
+  const handleSignOut = () => {
+    if (confirm("Are you sure you want to sign out?")) {
+      navigate("/sign-in");
+    }
+  };
+
+  const settingsGroups = [
+    {
+      title: "General",
+      items: [
+        { icon: Globe, label: "Currency", value: "INR (₹)" },
+        { icon: Moon, label: "Dark Mode", toggle: true, checked: darkMode, onToggle: () => setDarkMode(!darkMode) },
+        { icon: Bell, label: "Notifications", toggle: true, checked: notifications, onToggle: () => setNotifications(!notifications) },
+      ],
+    },
+    {
+      title: "Security",
+      items: [
+        { icon: Shield, label: "Biometric Lock" },
+      ],
+    },
+    {
+      title: "Data",
+      items: [
+        { icon: Download, label: exporting ? "Exporting..." : "Export CSV", action: "export-csv" },
+      ],
+    },
+  ];
+
   const handleItemClick = (item: any) => {
     if (item.action === "export-csv") {
       handleExportCsv();
+    }
+    if (item.onToggle) {
+      item.onToggle();
     }
   };
 
@@ -96,8 +121,8 @@ const SettingsPage = () => {
                     <span className="flex-1 text-sm font-medium text-foreground">{item.label}</span>
                     {item.value && <span className="text-xs text-muted-foreground">{item.value}</span>}
                     {item.toggle ? (
-                      <div className="w-10 h-6 rounded-full bg-primary/20 relative">
-                        <div className="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-primary transition-transform" />
+                      <div className={`w-10 h-6 rounded-full relative transition-colors ${item.checked ? "bg-primary" : "bg-primary/20"}`}>
+                        <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${item.checked ? "translate-x-4" : "translate-x-0.5"}`} />
                       </div>
                     ) : (
                       <ChevronRight className="w-4 h-4 text-muted-foreground" />
@@ -111,7 +136,7 @@ const SettingsPage = () => {
 
         {/* Sign Out */}
         <div className="mx-4 mt-4">
-          <button className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl border border-expense/30 text-expense text-sm font-semibold active:bg-expense/10 transition-colors">
+          <button onClick={handleSignOut} className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl border border-expense/30 text-expense text-sm font-semibold active:bg-expense/10 transition-colors">
             <LogOut className="w-4 h-4" />
             Sign Out
           </button>
