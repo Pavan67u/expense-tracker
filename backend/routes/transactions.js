@@ -3,6 +3,48 @@ import pool from "../db.js";
 
 const router = express.Router();
 
+// Helper to resolve Clerk user id to internal user id (if present)
+async function resolveUserId(userId) {
+  try {
+    // If userId already matches internal IDs or existing transactions, return it
+    const check = await pool.query("SELECT 1 FROM transactions WHERE user_id = $1 LIMIT 1", [userId]);
+    if (check.rowCount > 0) return userId;
+
+    // Try to find a mapping in users table (clerk_id -> id)
+    const res = await pool.query("SELECT id FROM users WHERE clerk_id = $1 LIMIT 1", [userId]);
+    if (res.rowCount > 0) return String(res.rows[0].id);
+
+    // If Clerk secret is available, try to fetch the user from Clerk and match by email
+    if (process.env.CLERK_SECRET_KEY) {
+      try {
+        const { clerkClient } = await import('@clerk/clerk-sdk-node');
+        const clerkUser = await clerkClient.users.getUser(userId).catch(() => null);
+        const email = clerkUser?.emailAddresses?.[0]?.emailAddress || clerkUser?.primaryEmailAddress || null;
+        const name = clerkUser?.firstName || clerkUser?.fullName || clerkUser?.lastName || null;
+        if (email) {
+          // Try to find local user by email (seeded users may match by email)
+          const u = await pool.query("SELECT id FROM users WHERE email = $1 LIMIT 1", [email]);
+          if (u.rowCount > 0) return String(u.rows[0].id);
+
+          // Not found - create a local mapping so future lookups match
+          const insert = await pool.query(
+            `INSERT INTO users (clerk_id, name, email) VALUES ($1, $2, $3) RETURNING id`,
+            [userId, name || 'Clerk User', email]
+          );
+          if (insert.rowCount > 0) return String(insert.rows[0].id);
+        }
+      } catch (clerkErr) {
+        console.error('❌ Clerk lookup failed while resolving user id:', clerkErr);
+      }
+    }
+
+    // No mapping found; return original (may match transactions that store clerk ids directly)
+    return userId;
+  } catch (err) {
+    console.error('❌ Error resolving user id:', err);
+    return userId;
+  }
+}
 // Detect recurring transactions for a user (heuristic)
 router.get("/recurring/:userId/detect", async (req, res) => {
   try {
@@ -72,6 +114,9 @@ router.get("/analytics/:userId", async (req, res) => {
       dateFilter = "DATE_TRUNC('year', transaction_date) = DATE_TRUNC('year', CURRENT_DATE)";
     }
 
+    // Resolve possible Clerk -> internal user id mapping
+    const resolvedUserId = await resolveUserId(userId);
+
     // Category breakdown
     const categoryBreakdown = await pool.query(
       `SELECT category, type, 
@@ -81,23 +126,98 @@ router.get("/analytics/:userId", async (req, res) => {
       WHERE user_id = $1 AND ${dateFilter}
       GROUP BY category, type
       ORDER BY total DESC`,
-      [userId]
+      [resolvedUserId]
     );
 
     // Monthly trend (last 6 months)
-    const monthlyTrend = await pool.query(
-      `SELECT 
-        TO_CHAR(transaction_date, 'Mon YYYY') as month,
-        DATE_TRUNC('month', transaction_date) as month_date,
-        SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
-        SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses
-      FROM transactions 
-      WHERE user_id = $1 
-        AND transaction_date >= CURRENT_DATE - INTERVAL '6 months'
-      GROUP BY DATE_TRUNC('month', transaction_date), TO_CHAR(transaction_date, 'Mon YYYY')
-      ORDER BY month_date ASC`,
-      [userId]
-    );
+    // Time series trend depending on requested period
+    let monthlyTrend;
+    if (period === 'week') {
+      // Last 6 weeks
+      monthlyTrend = await pool.query(
+        `SELECT 
+          TO_CHAR(DATE_TRUNC('week', transaction_date), 'Mon DD') as month,
+          DATE_TRUNC('week', transaction_date) as month_date,
+          SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
+          SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses
+        FROM transactions
+        WHERE user_id = $1
+          AND transaction_date >= CURRENT_DATE - INTERVAL '6 weeks'
+        GROUP BY DATE_TRUNC('week', transaction_date)
+        ORDER BY month_date ASC`,
+        [resolvedUserId]
+      );
+    } else if (period === 'year') {
+      // Last 6 years
+      monthlyTrend = await pool.query(
+        `SELECT 
+          TO_CHAR(DATE_TRUNC('year', transaction_date), 'YYYY') as month,
+          DATE_TRUNC('year', transaction_date) as month_date,
+          SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
+          SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses
+        FROM transactions
+        WHERE user_id = $1
+          AND transaction_date >= CURRENT_DATE - INTERVAL '6 years'
+        GROUP BY DATE_TRUNC('year', transaction_date)
+        ORDER BY month_date ASC`,
+        [resolvedUserId]
+      );
+    } else {
+      // Default: last 6 months
+      monthlyTrend = await pool.query(
+        `SELECT 
+          TO_CHAR(DATE_TRUNC('month', transaction_date), 'Mon YYYY') as month,
+          DATE_TRUNC('month', transaction_date) as month_date,
+          SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END) as income,
+          SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END) as expenses
+        FROM transactions 
+        WHERE user_id = $1 
+          AND transaction_date >= CURRENT_DATE - INTERVAL '6 months'
+        GROUP BY DATE_TRUNC('month', transaction_date), TO_CHAR(transaction_date, 'Mon YYYY')
+        ORDER BY month_date ASC`,
+        [resolvedUserId]
+      );
+    }
+
+    // Ensure we return a fixed number of buckets (6) for the frontend chart
+    function buildBuckets(periodKey, rows) {
+      const buckets = [];
+      const now = new Date();
+      if (periodKey === 'week') {
+        // 6 weeks ending this week
+        for (let i = 5; i >= 0; i--) {
+          const start = new Date(now);
+          // move to start of current week (Monday) then subtract i weeks
+          const day = start.getDay();
+          const diffToMon = (day + 6) % 7; // 0->Mon offset
+          start.setDate(start.getDate() - diffToMon - (i * 7));
+          start.setHours(0,0,0,0);
+          const label = start.toLocaleString('en-US', { month: 'short', day: '2-digit' });
+          const match = rows.find(r => new Date(r.month_date).getTime() === start.getTime());
+          buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
+        }
+      } else if (periodKey === 'year') {
+        for (let i = 5; i >= 0; i--) {
+          const start = new Date(now.getFullYear() - i, 0, 1);
+          start.setHours(0,0,0,0);
+          const label = String(start.getFullYear());
+          const match = rows.find(r => new Date(r.month_date).getFullYear() === start.getFullYear());
+          buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
+        }
+      } else {
+        // months
+        for (let i = 5; i >= 0; i--) {
+          const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          start.setHours(0,0,0,0);
+          const label = start.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+          const match = rows.find(r => new Date(r.month_date).getFullYear() === start.getFullYear() && new Date(r.month_date).getMonth() === start.getMonth());
+          buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
+        }
+      }
+      return buckets;
+    }
+
+    const filledTrend = buildBuckets(period, monthlyTrend.rows || []);
 
     // Top expenses
     const topExpenses = await pool.query(
@@ -106,12 +226,12 @@ router.get("/analytics/:userId", async (req, res) => {
       WHERE user_id = $1 AND type = 'expense' AND ${dateFilter}
       ORDER BY amount DESC
       LIMIT 5`,
-      [userId]
+      [resolvedUserId]
     );
 
     res.json({
       categoryBreakdown: categoryBreakdown.rows,
-      monthlyTrend: monthlyTrend.rows,
+      monthlyTrend: filledTrend,
       topExpenses: topExpenses.rows
     });
   } catch (err) {

@@ -1,0 +1,4 @@
+/* ClearView Finance — App-level overrides */
+#root {
+  min-height: 100vh;
+}

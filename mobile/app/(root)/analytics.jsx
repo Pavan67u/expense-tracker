@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   Alert,
 } from "react-native";
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import { getColors } from "@/constants/colors";
@@ -58,6 +58,15 @@ export default function AnalyticsScreen() {
       }
     }, [loadData, user?.id])
   );
+
+  // Reload analytics whenever the selected period (week/month/year) changes
+  useEffect(() => {
+    if (user?.id) {
+      setIsLoading(true);
+      loadData();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, user?.id]);
 
   if (isLoading) {
     return <PageLoader />;
