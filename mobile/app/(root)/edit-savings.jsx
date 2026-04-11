@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 
 const DateTimePicker = Platform.OS === "ios"
   ? (() => { try { return require("@react-native-community/datetimepicker").default; } catch { return null; } })()
@@ -45,7 +45,7 @@ export default function EditSavingsGoal() {
       return;
     }
     try {
-      const response = await fetch(`${API_URL}/savings/${user.id}/${goalId}`);
+      const response = await authenticatedFetch(`${API_URL}/savings/${user.id}/${goalId}`);
       if (!response.ok) throw new Error("Goal not found");
       const data = await response.json();
       setTitle(data.title || "");
@@ -92,11 +92,10 @@ export default function EditSavingsGoal() {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/savings/${goalId}`, {
+      const response = await authenticatedFetch(`${API_URL}/savings/${goalId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user.id,
           title: title.trim(),
           target_amount: parseFloat(targetAmount),
           current_amount: amount,

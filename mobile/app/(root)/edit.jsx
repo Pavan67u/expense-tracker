@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 // Use dynamic import to avoid lint error if module isn't installed
 const DateTimePicker = Platform.OS === 'ios' ? (() => { try { return require('@react-native-community/datetimepicker').default; } catch { return null; } })() : null;
 
@@ -66,7 +66,7 @@ export default function EditTransaction() {
     }
 
     try {
-      const response = await fetch(`${API_URL}/transactions/${user?.id}/${transactionId}`);
+      const response = await authenticatedFetch(`${API_URL}/transactions/${user?.id}/${transactionId}`);
 
       if (!response.ok) {
         throw new Error("Transaction not found");
@@ -126,13 +126,12 @@ export default function EditTransaction() {
     try {
       const tagsArray = tags.trim() ? tags.split(',').map(t => t.trim()) : [];
 
-      const response = await fetch(`${API_URL}/transactions/${transactionId}`, {
+      const response = await authenticatedFetch(`${API_URL}/transactions/${transactionId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          user_id: user.id,
           title: title.trim(),
           amount: Math.abs(parseFloat(amount)),
           category: type === "income" ? "Income" : category,
@@ -171,11 +170,10 @@ export default function EditTransaction() {
     }
     try {
       setIsSuggesting(true);
-      const res = await fetch(`${API_URL}/rules/apply`, {
+      const res = await authenticatedFetch(`${API_URL}/rules/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: user.id,
           title: title.trim(),
           amount: Math.abs(parseFloat(amount)),
           category: type === 'income' ? 'Income' : category,

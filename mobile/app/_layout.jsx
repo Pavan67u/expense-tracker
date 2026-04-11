@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useEffect } from "react";
 import { View, ActivityIndicator, Text, StyleSheet, Platform } from "react-native";
 import { COLORS } from "@/constants/colors";
+import { setClerkTokenFn } from "@/constants/api";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import { NotificationProvider } from "@/context/NotificationContext";
 import { BiometricProvider, useBiometrics } from "@/context/BiometricContext";
@@ -55,9 +56,23 @@ const createTokenCache = () => {
 const tokenCache = createTokenCache();
 
 function InitialLayout() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, getToken } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  // Initialize Clerk token function for API requests
+  useEffect(() => {
+    if (isLoaded && isSignedIn && getToken) {
+      setClerkTokenFn(async () => {
+        try {
+          return await getToken({ template: 'access_token' });
+        } catch (err) {
+          console.warn('Failed to get Clerk access token:', err);
+          return null;
+        }
+      });
+    }
+  }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
     if (!isLoaded) return;

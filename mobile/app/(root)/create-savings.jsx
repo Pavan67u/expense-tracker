@@ -6,17 +6,17 @@ import {
   TextInput,
   TouchableOpacity,
   Alert,
-  ActivityIndicator,
   ScrollView,
   Platform,
 } from "react-native";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import { handleUserAction } from "@/services/dynamicNotificationService";
 
 export default function CreateSavingsGoal() {
   const { user } = useUser();
@@ -32,6 +32,24 @@ export default function CreateSavingsGoal() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [description, setDescription] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [userCurrency, setUserCurrency] = useState('INR');
+
+  // Load user currency preference on mount
+  useEffect(() => {
+    const loadCurrency = async () => {
+      if (!user?.id) return;
+      try {
+        const res = await authenticatedFetch(`${API_URL}/preferences/${user.id}`);
+        if (res.ok) {
+          const prefs = await res.json();
+          if (prefs?.currency) setUserCurrency(prefs.currency);
+        }
+      } catch (_e) {
+        console.log('Currency preference load skipped');
+      }
+    };
+    loadCurrency();
+  }, [user?.id]);
 
   const handleSave = async () => {
     if (!user?.id) {
@@ -56,11 +74,10 @@ export default function CreateSavingsGoal() {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/savings`, {
+      const response = await authenticatedFetch(`${API_URL}/savings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user.id,
           title: title.trim(),
           target_amount: parseFloat(targetAmount),
           current_amount: amount,
@@ -70,6 +87,14 @@ export default function CreateSavingsGoal() {
       });
 
       if (!response.ok) throw new Error("Failed to create savings goal");
+
+      // Send dynamic account-aware notification
+      await handleUserAction('savings_milestone', {
+        goalTitle: title.trim(),
+        currentAmount: amount,
+        targetAmount: parseFloat(targetAmount),
+        percentComplete: Math.round((amount / parseFloat(targetAmount)) * 100),
+      }, { currency: userCurrency });
 
       Alert.alert("Success", "Savings goal created successfully", [
         { text: "OK", onPress: () => router.back() },

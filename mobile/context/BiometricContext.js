@@ -31,8 +31,12 @@ export function BiometricProvider({ children }) {
     };
 
     useEffect(() => {
-        checkSupport();
-        loadSettings();
+        const initBiometricState = async () => {
+            const supported = await checkSupport();
+            await loadSettings(supported);
+        };
+
+        initBiometricState();
 
         const subscription = AppState.addEventListener('change', nextAppState => {
             const now = Date.now();
@@ -63,21 +67,34 @@ export function BiometricProvider({ children }) {
         return () => {
             subscription.remove();
         };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const checkSupport = async () => {
         const compatible = await LocalAuthentication.hasHardwareAsync();
         const enrolled = await LocalAuthentication.isEnrolledAsync();
-        setIsSupported(compatible && enrolled);
+        const supported = compatible && enrolled;
+        setIsSupported(supported);
+        return supported;
     };
 
-    const loadSettings = async () => {
+    const loadSettings = async (supported) => {
         try {
             const stored = await AsyncStorage.getItem(BIOMETRIC_ENABLED_KEY);
             const enabled = stored === 'true';
+
+            // If biometric support is unavailable, clear stale enabled state
+            // so users are never stuck behind an impossible lock screen.
+            if (enabled && !supported) {
+                await AsyncStorage.setItem(BIOMETRIC_ENABLED_KEY, 'false');
+                setIsBiometricEnabled(false);
+                setIsLocked(false);
+                return;
+            }
+
             // Use internal setters to sync refs
             setIsBiometricEnabled(enabled);
-            if (enabled) {
+            if (enabled && supported) {
                 setIsLocked(true);
             }
         } catch (error) {
@@ -92,8 +109,11 @@ export function BiometricProvider({ children }) {
             isAuthenticating.current = true;
 
             // If hardware not supported but feature enabled (e.g., simulator or hardware change),
-            // we might want to bypass or fallback. For now, we'll bypass to avoid lockout.
+            // unlock and disable the flag to avoid lockout loops.
             if (!isSupported && isEnabledRef.current) {
+                await AsyncStorage.setItem(BIOMETRIC_ENABLED_KEY, 'false');
+                setIsBiometricEnabled(false);
+                setIsLocked(false);
                 isAuthenticating.current = false;
                 lastAuthTime.current = Date.now();
                 return true;
@@ -101,6 +121,7 @@ export function BiometricProvider({ children }) {
 
             const result = await LocalAuthentication.authenticateAsync({
                 promptMessage: 'Unlock Expense Tracker',
+                cancelLabel: 'Cancel',
                 fallbackLabel: 'Use Passcode',
             });
 
@@ -122,6 +143,7 @@ export function BiometricProvider({ children }) {
 
     const toggleBiometric = async () => {
         if (!isBiometricEnabled) {
+            if (!isSupported) return false;
             // Enabling: Must authenticate first to confirm
             const success = await authenticate();
             if (success) {

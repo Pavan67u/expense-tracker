@@ -1,12 +1,65 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+  
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "debts",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
+
+function getEffectiveUserId(req, res, payloadUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+    return null;
+  }
+
+  const authIdStr = String(authenticatedUserId);
+
+  if (payloadUserId !== undefined && payloadUserId !== null && String(payloadUserId) !== authIdStr) {
+    auditSecurity(req, "forbidden_write_access", {
+      resource: "debts",
+      authUserId: authIdStr,
+      payloadUserId: String(payloadUserId),
+    });
+    res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+    return null;
+  }
+
+  return authIdStr;
+}
 
 // Get debt summary - specific route first
 router.get("/summary/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     const result = await pool.query(
       `SELECT 
         COALESCE(SUM(CASE WHEN type = 'owed_to_me' AND is_settled = false THEN amount ELSE 0 END), 0) as total_owed_to_me,
@@ -27,6 +80,11 @@ router.get("/summary/:userId", async (req, res) => {
 router.get("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+    
     const { type, is_settled } = req.query;
     
     let sql = "SELECT * FROM debts WHERE user_id = $1";
@@ -58,6 +116,9 @@ router.get("/:userId", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { user_id, person_name, amount, type, description, due_date } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     if (!person_name || !amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
       return res.status(400).json({ error: "Invalid person_name or amount" });
@@ -71,7 +132,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO debts (user_id, person_name, amount, type, description, due_date) 
       VALUES ($1, $2, $3, $4, $5, $6) 
       RETURNING *`,
-      [user_id, person_name, parseFloat(amount), type, description, due_date]
+      [effectiveUserId, person_name, parseFloat(amount), type, description, due_date]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -85,6 +146,9 @@ router.post("/", async (req, res) => {
   try {
       const { id } = req.params;
       const { user_id, person_name, amount, type, description, due_date, is_settled } = req.body;
+
+      const effectiveUserId = getEffectiveUserId(req, res, user_id);
+      if (!effectiveUserId) return;
     
       if (!person_name || !amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
         return res.status(400).json({ error: "Invalid person_name or amount" });
@@ -98,7 +162,7 @@ router.post("/", async (req, res) => {
             due_date = $5, is_settled = $6, settled_date = $7, updated_at = CURRENT_TIMESTAMP 
         WHERE id = $8 AND user_id = $9
         RETURNING *`,
-        [person_name, amount, type, description, due_date, is_settled, settled_date, id, user_id]
+        [person_name, amount, type, description, due_date, is_settled, settled_date, id, effectiveUserId]
       );
     
       if (result.rows.length === 0) {
@@ -116,9 +180,14 @@ router.post("/", async (req, res) => {
   router.patch("/:id/settle", async (req, res) => {
   try {
     const { id } = req.params;
+    const { user_id } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+    
       const result = await pool.query(
-        "UPDATE debts SET is_settled = true, settled_date = CURRENT_DATE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING *",
-        [id]
+        "UPDATE debts SET is_settled = true, settled_date = CURRENT_DATE, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2 RETURNING *",
+        [id, effectiveUserId]
       );
     
       if (result.rows.length === 0) {
@@ -137,8 +206,11 @@ router.post("/", async (req, res) => {
     try {
       const { id } = req.params;
       const { user_id } = req.body;
+
+      const effectiveUserId = getEffectiveUserId(req, res, user_id);
+      if (!effectiveUserId) return;
     
-      const result = await pool.query("DELETE FROM debts WHERE id = $1 AND user_id = $2", [id, user_id]);
+      const result = await pool.query("DELETE FROM debts WHERE id = $1 AND user_id = $2", [id, effectiveUserId]);
     
       if (result.rowCount === 0) {
         return res.status(404).json({ error: "Debt not found" });

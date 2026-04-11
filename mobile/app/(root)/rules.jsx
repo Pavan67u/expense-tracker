@@ -1,12 +1,12 @@
 import { useUser } from "@clerk/clerk-expo";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 
 export default function RulesManager() {
   const { user } = useUser();
@@ -26,11 +26,11 @@ export default function RulesManager() {
   const [category, setCategory] = useState("");
   const [addTags, setAddTags] = useState("");
 
-  const fetchRules = async () => {
+  const fetchRules = useCallback(async () => {
     if (!user?.id) return;
     try {
       setLoading(true);
-      const res = await fetch(`${API_URL}/rules/${user.id}`);
+      const res = await authenticatedFetch(`${API_URL}/rules/${user.id}`);
       if (!res.ok) throw new Error("Failed to load rules");
       const data = await res.json();
       setRules(data || []);
@@ -40,11 +40,11 @@ export default function RulesManager() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id]);
 
   useEffect(() => {
     fetchRules();
-  }, [user?.id]);
+  }, [fetchRules]);
 
   const createRule = async () => {
     if (!user?.id) return;
@@ -64,10 +64,10 @@ export default function RulesManager() {
         add_tags: addTags.trim() ? addTags.split(',').map(t => t.trim()).filter(Boolean) : [],
         // split optional: can be added later via edit
       };
-      const res = await fetch(`${API_URL}/rules`, {
+      const res = await authenticatedFetch(`${API_URL}/rules`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, name: name.trim(), condition_json, action_json, enabled: true }),
+        body: JSON.stringify({ name: name.trim(), condition_json, action_json, enabled: true }),
       });
       if (!res.ok) throw new Error('Failed to create rule');
       setName(""); setTitleRegex(""); setMinAmount(""); setMaxAmount(""); setCategory(""); setAddTags("");
@@ -83,10 +83,10 @@ export default function RulesManager() {
 
   const toggleEnabled = async (rule) => {
     try {
-      const res = await fetch(`${API_URL}/rules/${rule.id}`, {
+      const res = await authenticatedFetch(`${API_URL}/rules/${rule.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: rule.user_id, enabled: !rule.enabled }),
+        body: JSON.stringify({ enabled: !rule.enabled }),
       });
       if (!res.ok) throw new Error('Failed to update rule');
       await fetchRules();
@@ -98,10 +98,9 @@ export default function RulesManager() {
 
   const deleteRule = async (rule) => {
     try {
-      const res = await fetch(`${API_URL}/rules/${rule.id}`, {
+      const res = await authenticatedFetch(`${API_URL}/rules/${rule.id}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: rule.user_id }),
       });
       if (!res.ok) throw new Error('Failed to delete rule');
       await fetchRules();

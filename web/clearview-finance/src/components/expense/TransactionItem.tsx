@@ -5,9 +5,10 @@ import type { Transaction } from "@/lib/sample-data";
 interface TransactionItemProps {
   transaction: Transaction;
   index?: number;
+  reserveRightSpace?: boolean;
 }
 
-export function TransactionItem({ transaction, index = 0 }: TransactionItemProps) {
+export function TransactionItem({ transaction, index = 0, reserveRightSpace = false }: TransactionItemProps) {
   const isIncome = transaction.type === "income";
   const dateObj = new Date(transaction.date);
   const dateStr = dateObj.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -17,7 +18,7 @@ export function TransactionItem({ transaction, index = 0 }: TransactionItemProps
       initial={{ opacity: 0, x: -20 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, delay: index * 0.05 }}
-      className="flex items-center gap-3 px-4 py-3 active:bg-accent/50 transition-colors cursor-pointer"
+      className={`flex items-center gap-3 px-4 py-3 active:bg-accent/50 transition-colors cursor-pointer ${reserveRightSpace ? "pr-12" : ""}`}
     >
       {/* Category Icon */}
       <div className="w-11 h-11 rounded-xl bg-accent flex items-center justify-center text-lg shrink-0">

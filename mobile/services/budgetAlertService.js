@@ -1,6 +1,6 @@
 // services/budgetAlertService.js
 import { scheduleBudgetAlert } from './notificationService';
-import { API_URL } from '@/constants/api';
+import { API_URL, authenticatedFetch } from '@/constants/api';
 
 /**
  * Check if a transaction triggers any budget alerts
@@ -17,24 +17,24 @@ export async function checkBudgetAlerts(userId, category, amount, type, budgetAl
     }
 
     try {
-        // Fetch user's budgets
-        const response = await fetch(`${API_URL}/budgets/${userId}`);
+        // Fetch budget status which includes actual spent amounts
+        const response = await authenticatedFetch(`${API_URL}/budgets/status/${userId}?period=monthly`);
         if (!response.ok) {
-            console.log('No budgets found or error fetching budgets');
+            console.log('No budgets found or error fetching budget status');
             return;
         }
 
-        const budgets = await response.json();
+        const budgetStatuses = await response.json();
 
-        // Find relevant budgets for this category
-        const relevantBudgets = budgets.filter(budget =>
-            budget.category === category && budget.is_active
+        // Find relevant budget for this category
+        const relevantBudgets = budgetStatuses.filter(budget =>
+            budget.category === category
         );
 
         for (const budget of relevantBudgets) {
-            const spent = parseFloat(budget.spent || 0);
+            const spent = parseFloat(budget.spent_amount || 0);
             const newSpent = spent + parseFloat(amount);
-            const limit = parseFloat(budget.amount);
+            const limit = parseFloat(budget.budget_amount);
             const percentUsed = Math.round((newSpent / limit) * 100);
             const previousPercent = Math.round((spent / limit) * 100);
 

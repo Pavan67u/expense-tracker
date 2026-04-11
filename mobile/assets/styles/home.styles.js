@@ -161,7 +161,7 @@ export const createStyles = (COLORS) => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#F5F5F5",
+    backgroundColor: COLORS.border,
     justifyContent: "center",
     alignItems: "center",
     marginRight: 14,

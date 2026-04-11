@@ -1,12 +1,65 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+  
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "rules",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
+
+function getEffectiveUserId(req, res, payloadUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+    return null;
+  }
+
+  const authIdStr = String(authenticatedUserId);
+
+  if (payloadUserId !== undefined && payloadUserId !== null && String(payloadUserId) !== authIdStr) {
+    auditSecurity(req, "forbidden_write_access", {
+      resource: "rules",
+      authUserId: authIdStr,
+      payloadUserId: String(payloadUserId),
+    });
+    res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+    return null;
+  }
+
+  return authIdStr;
+}
 
 // List rules
 router.get('/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     const result = await pool.query('SELECT * FROM rules WHERE user_id = $1 ORDER BY enabled DESC, updated_at DESC', [userId]);
     res.json(result.rows);
   } catch (err) {
@@ -19,9 +72,13 @@ router.get('/:userId', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { user_id, name, condition_json, action_json, enabled } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+    
     const result = await pool.query(
       'INSERT INTO rules (user_id, name, condition_json, action_json, enabled) VALUES ($1, $2, $3, $4, COALESCE($5, true)) RETURNING *',
-      [user_id, name, condition_json, action_json, enabled]
+      [effectiveUserId, name, condition_json, action_json, enabled]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -35,6 +92,10 @@ router.put('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id, name, condition_json, action_json, enabled } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+    
     const result = await pool.query(
       `UPDATE rules SET 
         name = COALESCE($1, name),
@@ -44,7 +105,7 @@ router.put('/:id', async (req, res) => {
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $5 AND user_id = $6
       RETURNING *`,
-      [name, condition_json, action_json, enabled, id, user_id]
+      [name, condition_json, action_json, enabled, id, effectiveUserId]
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Rule not found' });
     res.json(result.rows[0]);
@@ -59,7 +120,11 @@ router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id } = req.body;
-    const result = await pool.query('DELETE FROM rules WHERE id = $1 AND user_id = $2', [id, user_id]);
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+    
+    const result = await pool.query('DELETE FROM rules WHERE id = $1 AND user_id = $2', [id, effectiveUserId]);
     if (!result.rowCount) return res.status(404).json({ error: 'Rule not found' });
     res.json({ message: 'Rule deleted' });
   } catch (err) {
@@ -72,7 +137,11 @@ router.delete('/:id', async (req, res) => {
 router.post('/apply', async (req, res) => {
   try {
     const { user_id, title, amount, category, notes } = req.body;
-    const rulesRes = await pool.query('SELECT * FROM rules WHERE user_id = $1 AND enabled = true', [user_id]);
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+    
+    const rulesRes = await pool.query('SELECT * FROM rules WHERE user_id = $1 AND enabled = true', [effectiveUserId]);
     const rules = rulesRes.rows;
 
     const suggestions = { tags: [], splits: [] };

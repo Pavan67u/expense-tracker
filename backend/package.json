@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "migrate": "node scripts/migrate.cjs"
+    "migrate": "node scripts/migrate.cjs",
+    "test": "node --test tests"
   },
   "dependencies": {
     "@clerk/clerk-sdk-node": "^4.13.23",

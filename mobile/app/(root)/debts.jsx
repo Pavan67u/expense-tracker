@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useUser } from "@clerk/clerk-expo";
-import { useRouter } from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
 import {
   View,
   Text,
@@ -9,12 +9,11 @@ import {
   RefreshControl,
   Alert,
 } from "react-native";
-// removed duplicate React import
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createStyles } from "@/assets/styles/home.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function DebtsScreen() {
@@ -25,22 +24,17 @@ export default function DebtsScreen() {
   const styles = createStyles(COLORS);
   const [debts, setDebts] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [filterType, setFilterType] = useState('all'); // 'all', 'owed_to_me', 'i_owe'
+  const [filterType, setFilterType] = useState('all');
   const [isLoading, setIsLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    if (user?.id) {
-      loadDataFn();
-    }
-  }, [user?.id, filterType, loadDataFn]);
-
-  const loadDataFn = useCallback(async () => {
+  const loadData = useCallback(async () => {
+    if (!user?.id) return;
     try {
       const queryParams = filterType !== 'all' ? `?type=${filterType}&is_settled=false` : '?is_settled=false';
       const [debtsRes, summaryRes] = await Promise.all([
-        fetch(`${API_URL}/debts/${user.id}${queryParams}`),
-        fetch(`${API_URL}/debts/summary/${user.id}`),
+        authenticatedFetch(`${API_URL}/debts/${user.id}${queryParams}`),
+        authenticatedFetch(`${API_URL}/debts/summary/${user.id}`),
       ]);
 
       if (!debtsRes.ok || !summaryRes.ok) {
@@ -61,11 +55,17 @@ export default function DebtsScreen() {
     }
   }, [filterType, user?.id]);
 
-  // Use loadDataFn directly to avoid dependency lint issues
+  useFocusEffect(
+    useCallback(() => {
+      if (user?.id) {
+        loadData();
+      }
+    }, [user?.id, loadData])
+  );
 
   const onRefresh = () => {
     setRefreshing(true);
-    loadDataFn();
+    loadData();
   };
 
   const DEBT_FILTERS = ['all', 'owed_to_me', 'i_owe'];
@@ -80,13 +80,16 @@ export default function DebtsScreen() {
           text: "Settle",
           onPress: async () => {
             try {
-              const response = await fetch(`${API_URL}/debts/${id}/settle`, { method: "PATCH" });
+              const response = await authenticatedFetch(`${API_URL}/debts/${id}/settle`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+              });
 
               if (!response.ok) {
                 throw new Error("Failed to settle");
               }
 
-              loadDataFn();
+              loadData();
             } catch (_error) {
               Alert.alert("Error", "Failed to settle debt");
             }

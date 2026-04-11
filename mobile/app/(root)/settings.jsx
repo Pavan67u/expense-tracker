@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useUser } from "@clerk/clerk-expo";
 import {
   View,
@@ -15,12 +15,14 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { createCreateStyles } from "@/assets/styles/create.styles";
 import { getColors } from "@/constants/colors";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import { useTheme } from "@/context/ThemeContext";
 import { useNotifications } from "@/context/NotificationContext";
 import { useBiometrics } from "@/context/BiometricContext";
+import { handleUserAction } from "@/services/dynamicNotificationService";
 
 export default function SettingsScreen() {
+  const CURRENCIES = ["INR", "USD", "EUR", "GBP", "JPY", "AUD"];
   const { user, isLoaded } = useUser();
   const { isDarkMode, toggleTheme } = useTheme();
   const {
@@ -41,10 +43,26 @@ export default function SettingsScreen() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [currency, setCurrency] = useState("INR");
+  const [, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [biometricEnabled, setBiometricEnabled] = useState(false);
+
+  const savePreferences = async (themeValue, currencyValue) => {
+    if (!user?.id) return;
+    try {
+      await authenticatedFetch(`${API_URL}/preferences/${user.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          theme: themeValue ? "dark" : "light",
+          currency: currencyValue,
+        }),
+      });
+    } catch (error) {
+      console.error("Error saving preferences:", error);
+    }
+  };
 
   useEffect(() => {
     if (isLoaded && user) {
@@ -53,6 +71,24 @@ export default function SettingsScreen() {
       setPhoneNumber(user?.phoneNumbers?.[0]?.phoneNumber || "");
     }
   }, [user, isLoaded]);
+
+  useEffect(() => {
+    const loadPreferences = async () => {
+      if (!user?.id) return;
+      try {
+        const response = await authenticatedFetch(`${API_URL}/preferences/${user.id}`);
+        if (!response.ok) return;
+        const prefs = await response.json();
+        if (prefs?.currency) {
+          setCurrency(prefs.currency);
+        }
+      } catch (error) {
+        console.error("Error loading preferences:", error);
+      }
+    };
+
+    loadPreferences();
+  }, [user?.id]);
 
   const handleUpdateProfile = async () => {
     console.log('handleUpdateProfile called');
@@ -109,26 +145,21 @@ export default function SettingsScreen() {
         return;
       }
 
-      setIsLoading(true); // Ideally show a spinner overlay or toast
+      setIsLoading(true);
       const fileUri = FileSystem.documentDirectory + `transactions.${format}`;
       const url = `${API_URL}/transactions/export/${user.id}?format=${format}`;
 
       console.log(`Downloading ${format} from ${url}`);
 
-      // Download the file
-      const downloadRes = await FileSystem.downloadAsync(url, fileUri);
-      console.log('Download complete. Status:', downloadRes.status);
+      // Use authenticatedFetch to include auth token, then save to file
+      const response = await authenticatedFetch(url);
 
-      if (downloadRes.status !== 200) {
-        // Try to read the error content
-        try {
-          const content = await FileSystem.readAsStringAsync(fileUri);
-          console.error('Download error content:', content);
-        } catch (e) {
-          console.error('Could not read error content');
-        }
-        throw new Error(`Failed to download file: ${downloadRes.status}`);
+      if (!response.ok) {
+        throw new Error(`Failed to download file: ${response.status}`);
       }
+
+      const content = await response.text();
+      await FileSystem.writeAsStringAsync(fileUri, content);
 
       // Share/Save the file
       await Sharing.shareAsync(fileUri, {
@@ -141,6 +172,46 @@ export default function SettingsScreen() {
       Alert.alert("Error", `Failed to export: ${error.message}`);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleCurrencyChange = () => {
+    Alert.alert(
+      "Select Currency",
+      "Choose your preferred currency",
+      [
+        ...CURRENCIES.map((c) => ({
+          text: c,
+          onPress: async () => {
+            setCurrency(c);
+            await savePreferences(isDarkMode, c);
+            // Send notification about currency change
+            await handleUserAction('settings_changed', {
+              setting: 'currency',
+              newValue: c,
+            });
+          },
+        })),
+        { text: "Cancel", style: "cancel" },
+      ]
+    );
+  };
+
+  const handleToggleNotifications = async () => {
+    await toggleNotifications();
+    await handleUserAction('settings_changed', {
+      setting: 'notifications',
+      newValue: !notificationsEnabled,
+    });
+  };
+
+  const handleToggleBiometric = async () => {
+    const success = await toggleBiometric();
+    if (success) {
+      await handleUserAction('settings_changed', {
+        setting: 'biometric',
+        newValue: !isBiometricEnabled,
+      });
     }
   };
 
@@ -259,15 +330,37 @@ export default function SettingsScreen() {
           </View>
           <Switch
             value={isDarkMode}
-            onValueChange={(value) => {
+            onValueChange={async (value) => {
               console.log('Toggle pressed - Current isDarkMode:', isDarkMode, 'New value:', value);
               toggleTheme();
+              savePreferences(!isDarkMode, currency);
+              // Send notification about theme change
+              await handleUserAction('settings_changed', {
+                setting: 'theme',
+                newValue: !isDarkMode ? 'dark' : 'light',
+              });
               console.log('After toggleTheme called');
             }}
             trackColor={{ false: '#E0E0E0', true: COLORS.primary }}
             thumbColor={COLORS.white}
           />
         </View>
+
+        <TouchableOpacity
+          style={{ paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: COLORS.border }}
+          onPress={handleCurrencyChange}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Ionicons name="globe-outline" size={20} color={COLORS.primary} />
+            <View>
+              <Text style={{ color: COLORS.text, fontSize: 16, fontWeight: '600' }}>Currency</Text>
+              <Text style={{ color: COLORS.textSecondary, fontSize: 12, marginTop: 2 }}>
+                {currency}
+              </Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={COLORS.textSecondary} />
+        </TouchableOpacity>
       </View>
 
       {/* Notifications */}
@@ -289,7 +382,7 @@ export default function SettingsScreen() {
           </View>
           <Switch
             value={notificationsEnabled}
-            onValueChange={toggleNotifications}
+            onValueChange={handleToggleNotifications}
             trackColor={{ false: '#E0E0E0', true: COLORS.primary }}
             thumbColor={COLORS.white}
           />
@@ -351,7 +444,7 @@ export default function SettingsScreen() {
           </View>
           <Switch
             value={isBiometricEnabled}
-            onValueChange={toggleBiometric}
+            onValueChange={handleToggleBiometric}
             disabled={!isSupported}
             trackColor={{ false: '#E0E0E0', true: COLORS.primary }}
             thumbColor={COLORS.white}

@@ -9,12 +9,12 @@ import {
     ActivityIndicator,
     ScrollView,
 } from "react-native";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 
 const PERIODS = [
     { label: "Monthly", value: "monthly" },
@@ -61,11 +61,10 @@ export default function EditBudget() {
         setIsLoading(true);
 
         try {
-            const response = await fetch(`${API_URL}/budgets/${params.id}`, {
+            const response = await authenticatedFetch(`${API_URL}/budgets/${params.id}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    user_id: user.id,
                     amount: parseFloat(amount),
                     period,
                 }),

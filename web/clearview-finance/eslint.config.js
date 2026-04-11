@@ -26,4 +26,11 @@ export default tseslint.config(
       "react-native/no-raw-text": "off",
     },
   },
+  // shadcn/ui components export variants alongside components — suppress react-refresh warning
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "react-refresh/only-export-components": "off",
+    },
+  },
 );

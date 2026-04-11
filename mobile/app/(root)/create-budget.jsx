@@ -6,15 +6,15 @@ import {
     TextInput,
     TouchableOpacity,
     Alert,
-    ActivityIndicator,
     ScrollView,
 } from "react-native";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
+import { handleUserAction } from "@/services/dynamicNotificationService";
 
 const CATEGORIES = [
     { name: "Food & Drinks", icon: "fast-food" },
@@ -43,9 +43,27 @@ export default function CreateBudget() {
     const [category, setCategory] = useState("Food & Drinks");
     const [period, setPeriod] = useState("monthly");
     const [isLoading, setIsLoading] = useState(false);
+    const [userCurrency, setUserCurrency] = useState('INR');
 
     // Filter out Income from categories for budgets
     const budgetCategories = useMemo(() => CATEGORIES.filter(c => c.name !== 'Income'), []);
+
+    // Load user currency preference on mount
+        useEffect(() => {
+      const loadCurrency = async () => {
+        if (!user?.id) return;
+        try {
+                    const res = await authenticatedFetch(`${API_URL}/preferences/${user.id}`);
+          if (res.ok) {
+            const prefs = await res.json();
+            if (prefs?.currency) setUserCurrency(prefs.currency);
+          }
+        } catch (_e) {
+          console.log('Currency preference load skipped');
+        }
+      };
+      loadCurrency();
+    }, [user?.id]);
 
     const handleSave = async () => {
         if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
@@ -56,11 +74,10 @@ export default function CreateBudget() {
         setIsLoading(true);
 
         try {
-            const response = await fetch(`${API_URL}/budgets`, {
+            const response = await authenticatedFetch(`${API_URL}/budgets`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    user_id: user.id,
                     category,
                     amount: parseFloat(amount),
                     period,
@@ -70,6 +87,13 @@ export default function CreateBudget() {
             if (!response.ok) {
                 throw new Error("Failed to create budget");
             }
+
+            // Send dynamic account-aware notification
+            await handleUserAction('budget_created', {
+              category,
+              amount: parseFloat(amount),
+              period,
+            }, { currency: userCurrency });
 
             Alert.alert("Success", "Budget created successfully", [
                 { text: "OK", onPress: () => router.back() },

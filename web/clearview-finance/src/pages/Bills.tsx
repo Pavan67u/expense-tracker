@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { ChevronLeft, Plus, X, Trash2, Clock } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-
-const USER_ID = "2";
 
 const Bills = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isLoaded } = useUser();
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
@@ -19,21 +19,31 @@ const Bills = () => {
   const [frequency, setFrequency] = useState("monthly");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
+
   const { data: bills = [], isLoading } = useQuery({
-    queryKey: ["bills", USER_ID],
-    queryFn: () => api.getBills(USER_ID),
+    queryKey: ["bills", userId],
+    queryFn: () => (userId ? api.getBills(userId) : Promise.resolve([])),
+    enabled: !!userId,
   });
 
   const createMutation = useMutation({
     mutationFn: () =>
-      api.createBill({
-        user_id: USER_ID,
-        name,
-        amount: Number(amount),
-        category: category || undefined,
-        due_date: dueDate || undefined,
-        frequency,
-      }),
+      userId
+        ? api.createBill({
+            name,
+            amount: Number(amount),
+            category: category || undefined,
+            due_date: dueDate || undefined,
+            frequency,
+          })
+        : Promise.resolve({}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bills"] });
       setShowForm(false);
@@ -42,7 +52,7 @@ const Bills = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteBill(id, USER_ID),
+    mutationFn: (id: string) => (userId ? api.deleteBill(id) : Promise.resolve({})),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bills"] }),
   });
 

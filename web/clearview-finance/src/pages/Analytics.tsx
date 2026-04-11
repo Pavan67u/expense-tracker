@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { PeriodToggle } from "@/components/expense/PeriodToggle";
 import { TrendBarChart } from "@/components/expense/TrendBarChart";
@@ -11,19 +13,27 @@ import api from "@/lib/api";
 import type { AnalyticsResponse } from "@/lib/api";
 import { ChevronLeft, BarChart3, TrendingUp, PieChart } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
 
-const USER_ID = '2';
 type ChartView = "bar" | "area" | "donut";
 
 const Analytics = () => {
   const [period, setPeriod] = useState<"week" | "month" | "year">("month");
   const [chartView, setChartView] = useState<ChartView>("bar");
   const navigate = useNavigate();
+  const { user, isLoaded } = useUser();
+
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
 
   const { data: analyticsData, isLoading } = useQuery<AnalyticsResponse>({
-    queryKey: ['analytics', USER_ID, period],
-    queryFn: () => api.getAnalytics(USER_ID, period),
+    queryKey: ['analytics', userId, period],
+    queryFn: () => (userId ? api.getAnalytics(userId, period) : Promise.resolve({} as AnalyticsResponse)),
+    enabled: !!userId,
   });
 
   // ── Summary totals ────────────────────────────────────────────────

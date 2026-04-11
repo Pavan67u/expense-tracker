@@ -7,7 +7,6 @@ import { useTheme } from "@/context/ThemeContext";
 import { createAuthStyles } from "@/assets/styles/auth.styles.js";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-// eslint-disable-next-line import/no-unresolved
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 
 export default function SignUpScreen() {

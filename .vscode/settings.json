@@ -1,0 +1,7 @@
+{
+  "eslint.workingDirectories": [
+    { "directory": "mobile", "changeProcessCWD": true },
+    { "directory": "web/clearview-finance", "changeProcessCWD": true },
+    { "directory": "backend", "changeProcessCWD": true }
+  ]
+}

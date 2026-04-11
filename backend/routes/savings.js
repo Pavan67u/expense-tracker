@@ -1,12 +1,65 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+  
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "savings",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
+
+function getEffectiveUserId(req, res, payloadUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+    return null;
+  }
+
+  const authIdStr = String(authenticatedUserId);
+
+  if (payloadUserId !== undefined && payloadUserId !== null && String(payloadUserId) !== authIdStr) {
+    auditSecurity(req, "forbidden_write_access", {
+      resource: "savings",
+      authUserId: authIdStr,
+      payloadUserId: String(payloadUserId),
+    });
+    res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+    return null;
+  }
+
+  return authIdStr;
+}
 
 // Get single savings goal for a user
 router.get("/:userId/:goalId", async (req, res) => {
   try {
     const { userId, goalId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     const result = await pool.query(
       `SELECT *, 
         CASE 
@@ -33,6 +86,11 @@ router.get("/:userId/:goalId", async (req, res) => {
 router.get("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+    
     const result = await pool.query(
       `SELECT *, 
         CASE 
@@ -55,6 +113,9 @@ router.get("/:userId", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { user_id, title, target_amount, current_amount, deadline, description } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     if (!title || !target_amount || isNaN(parseFloat(target_amount)) || parseFloat(target_amount) <= 0) {
       return res.status(400).json({ error: "Invalid title or target_amount" });
@@ -69,7 +130,7 @@ router.post("/", async (req, res) => {
       `INSERT INTO savings_goals (user_id, title, target_amount, current_amount, deadline, description) 
       VALUES ($1, $2, $3, $4, $5, $6) 
       RETURNING *`,
-      [user_id, title, parseFloat(target_amount), amount, deadline, description]
+      [effectiveUserId, title, parseFloat(target_amount), amount, deadline, description]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -83,6 +144,9 @@ router.put("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id, title, target_amount, current_amount, deadline, description, is_completed } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     const result = await pool.query(
       `UPDATE savings_goals 
@@ -90,7 +154,7 @@ router.put("/:id", async (req, res) => {
           description = $5, is_completed = $6, updated_at = CURRENT_TIMESTAMP 
       WHERE id = $7 AND user_id = $8
       RETURNING *`,
-      [title, target_amount, current_amount, deadline, description, is_completed, id, user_id]
+      [title, target_amount, current_amount, deadline, description, is_completed, id, effectiveUserId]
     );
     
     if (result.rows.length === 0) {
@@ -109,6 +173,9 @@ router.patch("/:id/add", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id, amount } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
       return res.status(400).json({ error: "Invalid amount" });
@@ -121,7 +188,7 @@ router.patch("/:id/add", async (req, res) => {
           updated_at = CURRENT_TIMESTAMP 
       WHERE id = $2 AND user_id = $3
       RETURNING *`,
-      [parseFloat(amount), id, user_id]
+      [parseFloat(amount), id, effectiveUserId]
     );
     
     if (result.rows.length === 0) {
@@ -140,8 +207,11 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
-    const result = await pool.query("DELETE FROM savings_goals WHERE id = $1 AND user_id = $2", [id, user_id]);
+    const result = await pool.query("DELETE FROM savings_goals WHERE id = $1 AND user_id = $2", [id, effectiveUserId]);
     
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Savings goal not found" });

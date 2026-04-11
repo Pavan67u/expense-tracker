@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { CATEGORIES } from "@/lib/sample-data";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -7,17 +8,24 @@ import { ChevronLeft, Calendar, Trash2 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate, useParams } from "react-router-dom";
 
-const USER_ID = "2";
-
 const EditTransaction = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { user, isLoaded } = useUser();
   const queryClient = useQueryClient();
 
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
+
   const { data: transaction, isLoading } = useQuery({
-    queryKey: ["transaction", USER_ID, id],
-    queryFn: () => api.getTransaction(USER_ID, id!),
-    enabled: !!id,
+    queryKey: ["transaction", userId, id],
+    queryFn: () => (userId && id ? api.getTransaction(userId, id) : Promise.resolve(null)),
+    enabled: !!id && !!userId,
   });
 
   const [type, setType] = useState<"expense" | "income">("expense");
@@ -49,7 +57,7 @@ const EditTransaction = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => api.deleteTransaction(id!, USER_ID),
+    mutationFn: () => api.deleteTransaction(id!),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
@@ -153,7 +161,6 @@ const EditTransaction = () => {
               setSaving(true);
               try {
                 updateMutation.mutate({
-                  user_id: USER_ID,
                   title,
                   amount: type === "expense" ? -Math.abs(Number(amount)) : Math.abs(Number(amount)),
                   category,

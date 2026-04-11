@@ -1,1 +1,6 @@
 backend/backend.log
+
+# Environment files (keep templates tracked)
+**/.env
+**/.env.*
+!**/.env.example

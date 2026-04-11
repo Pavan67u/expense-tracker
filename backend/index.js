@@ -9,14 +9,34 @@ import savingsRoutes from "./routes/savings.js";
 import billRoutes from "./routes/bills.js";
 import preferencesRoutes from "./routes/preferences.js";
 import rulesRoutes from "./routes/rules.js";
+import authMiddleware, { mapUserIdMiddleware } from "./mid/auth.js";
+import rateLimiter from "./mid/rate.js";
 
 dotenv.config();
 
 const app = express();
 
+// Respect reverse proxy headers (Render/NGINX) for client IP and protocol.
+app.set("trust proxy", 1);
+
 // Middleware
 app.use(cors()); // Allow cross-origin requests
 app.use(express.json()); // Parse incoming JSON
+
+// Root route (public - no auth required)
+app.get("/", (req, res) => {
+  res.send("🚀 Expense Tracker API is running...");
+});
+
+// Health check (public - no auth required)
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", timestamp: new Date().toISOString() });
+});
+
+// Authentication & authorization - applied to /api routes only
+app.use("/api", rateLimiter);
+app.use("/api", authMiddleware);
+app.use("/api", mapUserIdMiddleware);
 
 // API Routes
 app.use("/api/transactions", transactionRoutes);
@@ -26,16 +46,6 @@ app.use("/api/savings", savingsRoutes);
 app.use("/api/bills", billRoutes);
 app.use("/api/preferences", preferencesRoutes);
 app.use("/api/rules", rulesRoutes);
-
-// Root route
-app.get("/", (req, res) => {
-  res.send("🚀 Expense Tracker API is running...");
-});
-
-// Health check
-app.get("/health", (req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
-});
 
 // Error handling middleware
 app.use((err, req, res, next) => {

@@ -1,18 +1,26 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { ChevronLeft, Plus, X, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-
-const USER_ID = "2";
 
 const Debts = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isLoaded } = useUser();
   const [showForm, setShowForm] = useState(false);
   const [personName, setPersonName] = useState("");
+
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
   const [amount, setAmount] = useState("");
   const [debtType, setDebtType] = useState<"owe" | "owed">("owe");
   const [description, setDescription] = useState("");
@@ -20,20 +28,20 @@ const Debts = () => {
   const [saving, setSaving] = useState(false);
 
   const { data: debts = [], isLoading } = useQuery({
-    queryKey: ["debts", USER_ID],
-    queryFn: () => api.getDebts(USER_ID),
+    queryKey: ["debts", userId],
+    queryFn: () => (userId ? api.getDebts(userId) : Promise.resolve([])),
+    enabled: !!userId,
   });
 
   const createMutation = useMutation({
     mutationFn: () =>
-      api.createDebt({
-        user_id: USER_ID,
+      userId ? api.createDebt({
         person_name: personName,
         amount: Number(amount),
         type: debtType,
         description: description || undefined,
         due_date: dueDate || undefined,
-      }),
+      }) : Promise.resolve({}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["debts"] });
       setShowForm(false);
@@ -42,7 +50,7 @@ const Debts = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteDebt(id, USER_ID),
+    mutationFn: (id: string) => (userId ? api.deleteDebt(id) : Promise.resolve({})),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["debts"] }),
   });
 

@@ -6,17 +6,21 @@ import {
   TextInput,
   TouchableOpacity,
   Alert,
-  ActivityIndicator,
   ScrollView,
   Platform,
 } from "react-native";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import { API_URL, authenticatedFetch } from "@/constants/api";
+import { handleUserAction } from "@/services/dynamicNotificationService";
+
+// Dynamic import to avoid crash if module is missing (e.g. on web)
+const DateTimePicker = Platform.OS === "ios"
+  ? (() => { try { return require("@react-native-community/datetimepicker").default; } catch { return null; } })()
+  : null;
 
 export default function CreateDebt() {
   const { user } = useUser();
@@ -32,6 +36,24 @@ export default function CreateDebt() {
   const [dueDate, setDueDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [userCurrency, setUserCurrency] = useState('INR');
+
+  // Load user currency preference on mount
+  useEffect(() => {
+    const loadCurrency = async () => {
+      if (!user?.id) return;
+      try {
+        const res = await authenticatedFetch(`${API_URL}/preferences/${user.id}`);
+        if (res.ok) {
+          const prefs = await res.json();
+          if (prefs?.currency) setUserCurrency(prefs.currency);
+        }
+      } catch (e) {
+        console.log('Currency preference load skipped');
+      }
+    };
+    loadCurrency();
+  }, [user?.id]);
 
   const handleSave = async () => {
     if (!user?.id) {
@@ -50,11 +72,10 @@ export default function CreateDebt() {
     setIsLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/debts`, {
+      const response = await authenticatedFetch(`${API_URL}/debts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user.id,
           person_name: personName,
           amount: parseFloat(amount),
           type,
@@ -64,6 +85,14 @@ export default function CreateDebt() {
       });
 
       if (!response.ok) throw new Error("Failed to create debt");
+
+      // Send dynamic account-aware notification
+      await handleUserAction('debt_update', {
+        personName,
+        amount: parseFloat(amount),
+        type,
+        description: description || '',
+      }, { currency: userCurrency });
 
       Alert.alert("Success", "Debt recorded successfully", [
         { text: "OK", onPress: () => router.back() },
@@ -169,7 +198,7 @@ export default function CreateDebt() {
             </TouchableOpacity>
           </View>
 
-          {showDatePicker && (
+          {showDatePicker && DateTimePicker && (
             <DateTimePicker
               value={dueDate}
               mode="date"

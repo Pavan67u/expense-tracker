@@ -1,7 +1,58 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ * Prevents users from accessing other users' data
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  // Convert both to strings for comparison
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "transactions",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
+
+function getEffectiveUserId(req, res, payloadUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+    return null;
+  }
+
+  const authIdStr = String(authenticatedUserId);
+
+  if (payloadUserId !== undefined && payloadUserId !== null && String(payloadUserId) !== authIdStr) {
+    auditSecurity(req, "forbidden_write_access", {
+      resource: "transactions",
+      authUserId: authIdStr,
+      payloadUserId: String(payloadUserId),
+    });
+    res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+    return null;
+  }
+
+  return authIdStr;
+}
 
 // Helper to resolve Clerk user id to internal user id (if present)
 async function resolveUserId(userId) {
@@ -13,6 +64,10 @@ async function resolveUserId(userId) {
     // Try to find a mapping in users table (clerk_id -> id)
     const res = await pool.query("SELECT id FROM users WHERE clerk_id = $1 LIMIT 1", [userId]);
     if (res.rowCount > 0) return String(res.rows[0].id);
+
+    // Try to find a mapping in users table by ID directly
+    const directRes = await pool.query("SELECT id FROM users WHERE id = $1 LIMIT 1", [userId]);
+    if (directRes.rowCount > 0) return String(directRes.rows[0].id);
 
     // If Clerk secret is available, try to fetch the user from Clerk and match by email
     if (process.env.CLERK_SECRET_KEY) {
@@ -49,6 +104,10 @@ async function resolveUserId(userId) {
 router.get("/recurring/:userId/detect", async (req, res) => {
   try {
     const { userId } = req.params;
+
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     // Look back 6 months, group by normalized title + amount, require 3+ distinct months
     const result = await pool.query(
       `WITH recent AS (
@@ -84,6 +143,11 @@ router.get("/recurring/:userId/detect", async (req, res) => {
 router.get("/summary/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
     console.log("📊 Fetching summary for user:", userId);
     const result = await pool.query(
       `SELECT 
@@ -105,8 +169,12 @@ router.get("/summary/:userId", async (req, res) => {
 router.get("/analytics/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
-    const { period = 'month' } = req.query; // 'week', 'month', 'year'
-    
+    const { period = 'month' } = req.query;
+
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
     let dateFilter = "DATE_TRUNC('month', transaction_date) = DATE_TRUNC('month', CURRENT_DATE)";
     if (period === 'week') {
       dateFilter = "DATE_TRUNC('week', transaction_date) = DATE_TRUNC('week', CURRENT_DATE)";
@@ -195,7 +263,7 @@ router.get("/analytics/:userId", async (req, res) => {
           const day = start.getDay();
           const diffToMon = (day + 6) % 7; // 0->Mon offset
           start.setDate(start.getDate() - diffToMon - (i * 7));
-          start.setHours(0,0,0,0);
+          start.setHours(0, 0, 0, 0);
           const label = start.toLocaleString('en-US', { month: 'short', day: '2-digit' });
           const match = rows.find(r => new Date(r.month_date).getTime() === start.getTime());
           buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
@@ -203,7 +271,7 @@ router.get("/analytics/:userId", async (req, res) => {
       } else if (periodKey === 'year') {
         for (let i = 5; i >= 0; i--) {
           const start = new Date(now.getFullYear() - i, 0, 1);
-          start.setHours(0,0,0,0);
+          start.setHours(0, 0, 0, 0);
           const label = String(start.getFullYear());
           const match = rows.find(r => new Date(r.month_date).getFullYear() === start.getFullYear());
           buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
@@ -212,7 +280,7 @@ router.get("/analytics/:userId", async (req, res) => {
         // months
         for (let i = 5; i >= 0; i--) {
           const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
-          start.setHours(0,0,0,0);
+          start.setHours(0, 0, 0, 0);
           const label = start.toLocaleString('en-US', { month: 'short', year: 'numeric' });
           const match = rows.find(r => new Date(r.month_date).getFullYear() === start.getFullYear() && new Date(r.month_date).getMonth() === start.getMonth());
           buckets.push({ month: label, month_date: start.toISOString(), income: match ? match.income : '0', expenses: match ? match.expenses : '0' });
@@ -249,7 +317,11 @@ router.get("/search/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
     const { query, category, type, startDate, endDate, minAmount, maxAmount } = req.query;
-    
+
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
     let sql = "SELECT * FROM transactions WHERE user_id = $1";
     const params = [userId];
     let paramCount = 1;
@@ -309,7 +381,9 @@ router.get("/search/:userId", async (req, res) => {
 // Add new transaction
 router.post("/", async (req, res) => {
   const { user_id, title, amount, category, type, notes, tags, transaction_date, is_recurring, recurring_frequency } = req.body;
-  console.log("📝 Creating transaction:", { user_id, title, amount, category, type });
+  const effectiveUserId = getEffectiveUserId(req, res, user_id);
+  if (!effectiveUserId) return;
+  console.log("📝 Creating transaction:", { user_id: effectiveUserId, title, amount, category, type });
   try {
     const result = await pool.query(
       `INSERT INTO transactions 
@@ -317,10 +391,10 @@ router.post("/", async (req, res) => {
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) 
       RETURNING *`,
       [
-        user_id, 
-        title, 
-        amount, 
-        category || 'other', 
+        effectiveUserId,
+        title,
+        amount,
+        category || 'other',
         type || 'expense',
         notes || null,
         tags || null,
@@ -342,7 +416,10 @@ router.put("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id, title, amount, category, type, notes, tags, transaction_date, is_recurring, recurring_frequency } = req.body;
-    
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+
     const result = await pool.query(
       `UPDATE transactions 
       SET title = $1, amount = $2, category = $3, type = $4, 
@@ -350,13 +427,13 @@ router.put("/:id", async (req, res) => {
           is_recurring = $8, recurring_frequency = $9
       WHERE id = $10 AND user_id = $11
       RETURNING *`,
-      [title, amount, category, type, notes, tags, transaction_date, is_recurring, recurring_frequency, id, user_id]
+      [title, amount, category, type, notes, tags, transaction_date, is_recurring, recurring_frequency, id, effectiveUserId]
     );
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Transaction not found" });
     }
-    
+
     res.status(200).json(result.rows[0]);
   } catch (err) {
     console.error("❌ Error updating transaction:", err);
@@ -369,13 +446,16 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id } = req.body;
-    
-    const result = await pool.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, user_id]);
-    
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
+
+    const result = await pool.query("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [id, effectiveUserId]);
+
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Transaction not found" });
     }
-    
+
     res.status(200).json({ message: "Transaction deleted" });
   } catch (err) {
     console.error("❌ Error deleting transaction:", err);
@@ -383,23 +463,35 @@ router.delete("/:id", async (req, res) => {
   }
 });
 
-// Export transactions as CSV
-router.get("/export/:userId/csv", async (req, res) => {
+// Export transactions as CSV/JSON
+const exportTransactions = async (req, res) => {
   try {
     const { userId } = req.params;
+
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
+    const requested = (req.params.format || req.query.format || 'csv').toString().toLowerCase();
+    const format = requested === 'json' ? 'json' : 'csv';
     const result = await pool.query(
       "SELECT * FROM transactions WHERE user_id = $1 ORDER BY transaction_date DESC",
       [userId]
     );
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "No transactions found" });
     }
 
-    // Create CSV
+    if (format === 'json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', 'attachment; filename=transactions.json');
+      return res.send(JSON.stringify(result.rows, null, 2));
+    }
+
+    // Create CSV (default)
     const headers = ['Date', 'Title', 'Amount', 'Category', 'Type', 'Notes', 'Tags'];
     const csvRows = [headers.join(',')];
-    
+
     result.rows.forEach(row => {
       const tagsValue = Array.isArray(row.tags)
         ? row.tags.join(';').replace(/"/g, '""')
@@ -429,12 +521,19 @@ router.get("/export/:userId/csv", async (req, res) => {
     });
     res.status(500).json({ error: "Server error: " + err.message });
   }
-});
+};
+
+router.get("/export/:userId/csv", exportTransactions);
+router.get("/export/:userId", exportTransactions);
 
 // Get single transaction for a user (placed after export to avoid route conflicts)
 router.get("/:userId/:transactionId", async (req, res) => {
   try {
     const { userId, transactionId } = req.params;
+
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
     console.log("📋 Fetching transaction:", transactionId, "for user:", userId);
     const result = await pool.query(
       "SELECT * FROM transactions WHERE user_id = $1 AND id = $2",
@@ -457,6 +556,11 @@ router.get("/:userId/:transactionId", async (req, res) => {
 router.get("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+
     console.log("📋 Fetching transactions for user:", userId);
     const result = await pool.query(
       "SELECT * FROM transactions WHERE user_id = $1 ORDER BY transaction_date DESC, created_at DESC",

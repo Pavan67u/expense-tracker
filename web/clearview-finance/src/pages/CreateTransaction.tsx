@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { CATEGORIES } from "@/lib/sample-data";
 import { createTransaction } from "@/lib/api";
@@ -9,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 
 const CreateTransaction = () => {
   const navigate = useNavigate();
+  const { user, isLoaded } = useUser();
   const queryClient = useQueryClient();
   const [type, setType] = useState<"expense" | "income">("expense");
   const [amount, setAmount] = useState("");
@@ -17,6 +19,14 @@ const CreateTransaction = () => {
   const [note, setNote] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
 
   return (
     <MobileLayout showNav={false}>
@@ -136,12 +146,11 @@ const CreateTransaction = () => {
           {/* Save Button */}
           <motion.button
             whileTap={{ scale: 0.97 }}
-            disabled={saving || !amount || !title || !category}
+            disabled={saving || !amount || !title || !category || !userId}
             onClick={async () => {
               setSaving(true);
               try {
                 await createTransaction({
-                  user_id: '2',
                   title,
                   amount: type === 'expense' ? -Math.abs(Number(amount)) : Math.abs(Number(amount)),
                   category,

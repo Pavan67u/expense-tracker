@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useUser } from "@clerk/clerk-expo";
 import { useRouter, useFocusEffect } from "expo-router";
 import { View, Text, FlatList, TouchableOpacity, RefreshControl, Alert } from "react-native";
@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createStyles } from "@/assets/styles/home.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function BudgetsScreen() {
@@ -29,7 +29,7 @@ export default function BudgetsScreen() {
         setIsLoading(true);
       }
 
-      const statusRes = await fetch(`${API_URL}/budgets/status/${user.id}?period=${period}`);
+      const statusRes = await authenticatedFetch(`${API_URL}/budgets/status/${user.id}?period=${period}`);
       if (!statusRes.ok) {
         throw new Error("Failed to load budgets");
       }
@@ -66,10 +66,9 @@ export default function BudgetsScreen() {
         style: "destructive",
         onPress: async () => {
           try {
-            const response = await fetch(`${API_URL}/budgets/${id}`, {
+            const response = await authenticatedFetch(`${API_URL}/budgets/${id}`, {
               method: "DELETE",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ user_id: user.id })
+              headers: { "Content-Type": "application/json" }
             });
             if (!response.ok) {
               throw new Error("Failed to delete");

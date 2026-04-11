@@ -1,12 +1,42 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+  
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "preferences",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
 
 // Get user preferences
 router.get("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     const result = await pool.query(
       "SELECT * FROM user_preferences WHERE user_id = $1",
       [userId]
@@ -27,6 +57,11 @@ router.get("/:userId", async (req, res) => {
 router.put("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+    
     const { theme, currency } = req.body;
     
     if (theme && !['light', 'dark'].includes(theme)) {

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { BalanceCard } from "@/components/expense/BalanceCard";
 import { TransactionItem } from "@/components/expense/TransactionItem";
@@ -7,9 +9,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { Bell, Search, X, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-
-const USER_ID = "2";
 
 function getGreeting(): string {
   const h = new Date().getHours();
@@ -21,25 +20,37 @@ function getGreeting(): string {
 const Index = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isLoaded } = useUser();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // Redirect to sign-in if not authenticated
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
+  const userEmail = user?.emailAddresses[0]?.emailAddress || "User";
+
   const { data: transactions = sampleTransactions } = useQuery({
-    queryKey: ["transactions", USER_ID],
-    queryFn: () => api.getTransactions(USER_ID),
+    queryKey: ["transactions", userId],
+    queryFn: () => (userId ? api.getTransactions(userId) : Promise.resolve(sampleTransactions)),
+    enabled: !!userId,
     staleTime: 1000 * 60 * 5,
   });
 
   const { data: searchResults = [] } = useQuery({
-    queryKey: ["search", USER_ID, searchQuery],
-    queryFn: () => api.searchTransactions(USER_ID, searchQuery),
-    enabled: searchQuery.length >= 2,
+    queryKey: ["search", userId, searchQuery],
+    queryFn: () => (userId ? api.searchTransactions(userId, searchQuery) : Promise.resolve([])),
+    enabled: searchQuery.length >= 2 && !!userId,
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteTransaction(id, USER_ID),
+    mutationFn: (id: string) => (userId ? api.deleteTransaction(id, userId) : Promise.resolve({})),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["transactions"] });
       queryClient.invalidateQueries({ queryKey: ["analytics"] });
@@ -69,7 +80,7 @@ const Index = () => {
         <div className="flex items-center justify-between px-5 pt-4 pb-4">
           <div>
             <p className="text-xs text-muted-foreground font-medium">{getGreeting()}</p>
-            <h1 className="text-lg font-bold text-foreground">My Finance</h1>
+            <h1 className="text-lg font-bold text-foreground truncate max-w-[180px]">{userEmail}</h1>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -136,7 +147,7 @@ const Index = () => {
             <div className="bg-card mx-4 rounded-xl border border-border/50 overflow-hidden">
               {today.map((t, i) => (
                 <div key={t.id} className="relative group">
-                  <div onClick={() => navigate(`/edit/${t.id}`)} className="cursor-pointer"><TransactionItem transaction={t} index={i} /></div>
+                  <div onClick={() => navigate(`/edit/${t.id}`)} className="cursor-pointer"><TransactionItem transaction={t} index={i} reserveRightSpace /></div>
                   <button onClick={() => { if (deletingId === t.id) { deleteMutation.mutate(t.id); } else { setDeletingId(t.id); setTimeout(() => setDeletingId(null), 3000); } }} className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity w-8 h-8 rounded-lg bg-expense/10 flex items-center justify-center">
                     <Trash2 className={`w-3.5 h-3.5 ${deletingId === t.id ? "text-expense animate-pulse" : "text-muted-foreground"}`} />
                   </button>
@@ -159,7 +170,7 @@ const Index = () => {
           <div className="bg-card mx-4 rounded-xl border border-border/50 overflow-hidden divide-y divide-border/50">
             {recent.length > 0 ? recent.map((t, i) => (
               <div key={t.id} className="relative group">
-                <div onClick={() => navigate(`/edit/${t.id}`)} className="cursor-pointer"><TransactionItem transaction={t} index={i} /></div>
+                <div onClick={() => navigate(`/edit/${t.id}`)} className="cursor-pointer"><TransactionItem transaction={t} index={i} reserveRightSpace /></div>
                 <button onClick={() => { if (deletingId === t.id) { deleteMutation.mutate(t.id); } else { setDeletingId(t.id); setTimeout(() => setDeletingId(null), 3000); } }} className="absolute right-2 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity w-8 h-8 rounded-lg bg-expense/10 flex items-center justify-center">
                   <Trash2 className={`w-3.5 h-3.5 ${deletingId === t.id ? "text-expense animate-pulse" : "text-muted-foreground"}`} />
                 </button>

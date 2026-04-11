@@ -238,9 +238,6 @@ export const createCreateStyles = (COLORS) => StyleSheet.create({
   typePillTextActive: {
     color: COLORS.white,
   },
-  typeIcon: {
-    marginRight: 8,
-  },
   heroLabel: {
     fontSize: 13,
     color: COLORS.textLight,

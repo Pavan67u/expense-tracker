@@ -8,8 +8,15 @@
     "scheme": "expensetracker",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "permissions": [
+      "android.permission.POST_NOTIFICATIONS"
+    ],
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Allow Expense Tracker to use Face ID to securely unlock the app.",
+        "NSUserNotificationUsageDescription": "We'll notify you about budget alerts, bill reminders, and spending summaries to help you stay on track."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -33,6 +40,12 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Expense Tracker to use Face ID to securely unlock the app."
         }
       ],
       "expo-secure-store"

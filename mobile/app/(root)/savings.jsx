@@ -16,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createStyles } from "@/assets/styles/home.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import PageLoader from "@/components/PageLoader";
 
 export default function SavingsScreen() {
@@ -38,7 +38,7 @@ export default function SavingsScreen() {
 
   const loadDataFn = async () => {
     try {
-      const response = await fetch(`${API_URL}/savings/${user.id}`);
+      const response = await authenticatedFetch(`${API_URL}/savings/${user.id}`);
 
       if (!response.ok) {
         throw new Error("Failed to load savings goals");
@@ -78,10 +78,10 @@ export default function SavingsScreen() {
                 return;
               }
               try {
-                const response = await fetch(`${API_URL}/savings/${goalId}/add`, {
+                const response = await authenticatedFetch(`${API_URL}/savings/${goalId}/add`, {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ user_id: user.id, amount }),
+                  body: JSON.stringify({ amount }),
                 });
 
                 if (!response.ok) {
@@ -109,10 +109,10 @@ export default function SavingsScreen() {
             text: "Add ₹10",
             onPress: async () => {
               try {
-                const response = await fetch(`${API_URL}/savings/${goalId}/add`, {
+                const response = await authenticatedFetch(`${API_URL}/savings/${goalId}/add`, {
                   method: "PATCH",
                   headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ user_id: user.id, amount: 10 }),
+                  body: JSON.stringify({ amount: 10 }),
                 });
 
                 if (!response.ok) {

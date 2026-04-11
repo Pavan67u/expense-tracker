@@ -27,7 +27,7 @@ export function ProfileModal({ visible, onClose, user, children }) {
                 useNativeDriver: true,
             }).start();
         }
-    }, [visible]);
+    }, [visible, slideAnim]);
 
     console.log('ProfileModal visible:', visible);
 

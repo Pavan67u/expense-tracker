@@ -1,29 +1,38 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { sampleBudgets, CATEGORIES } from "@/lib/sample-data";
 import { getBudgetStatus, createBudget, deleteBudget } from "@/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Plus, X, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-
-const USER_ID = "2";
 
 const Budgets = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isLoaded } = useUser();
   const [showForm, setShowForm] = useState(false);
   const [newCategory, setNewCategory] = useState("");
   const [newAmount, setNewAmount] = useState("");
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
+
   const { data: budgetRows } = useQuery({
-    queryKey: ['budgetStatus', USER_ID],
-    queryFn: () => getBudgetStatus(USER_ID, 'monthly'),
+    queryKey: ['budgetStatus', userId],
+    queryFn: () => (userId ? getBudgetStatus(userId, 'monthly') : Promise.resolve([])),
+    enabled: !!userId,
   });
 
   const createMutation = useMutation({
-    mutationFn: () => createBudget({ user_id: USER_ID, category: newCategory, amount: Number(newAmount), period: "monthly" }),
+    mutationFn: () => (userId ? createBudget({ category: newCategory, amount: Number(newAmount), period: "monthly" }) : Promise.resolve({})),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['budgetStatus'] });
       setShowForm(false);
@@ -33,7 +42,7 @@ const Budgets = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteBudget(id, USER_ID),
+    mutationFn: (id: string) => (userId ? deleteBudget(id) : Promise.resolve({})),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['budgetStatus'] }),
   });
 

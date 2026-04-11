@@ -1,12 +1,65 @@
 import express from "express";
 import pool from "../db.js";
+import { auditSecurity } from "../mid/audit.js";
 
 const router = express.Router();
+
+/**
+ * Validate that the user_id in request matches authenticated user
+ */
+function validateUserOwnership(req, res, requestedUserId) {
+  const authenticatedUserId = req.auth?.userId;
+  
+  if (!authenticatedUserId) {
+    return res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+  }
+
+  const authIdStr = String(authenticatedUserId);
+  const reqIdStr = String(requestedUserId);
+
+  if (authIdStr !== reqIdStr) {
+    auditSecurity(req, "forbidden_resource_access", {
+      resource: "budgets",
+      authUserId: authIdStr,
+      requestedUserId: reqIdStr,
+    });
+    return res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+  }
+
+  return null; // Validation passed
+}
+
+function getEffectiveUserId(req, res, payloadUserId) {
+  const authenticatedUserId = req.auth?.userId;
+
+  if (!authenticatedUserId) {
+    res.status(401).json({ error: 'Unauthorized: No authenticated user' });
+    return null;
+  }
+
+  const authIdStr = String(authenticatedUserId);
+
+  if (payloadUserId !== undefined && payloadUserId !== null && String(payloadUserId) !== authIdStr) {
+    auditSecurity(req, "forbidden_write_access", {
+      resource: "budgets",
+      authUserId: authIdStr,
+      payloadUserId: String(payloadUserId),
+    });
+    res.status(403).json({ error: 'Forbidden: Cannot access other users data' });
+    return null;
+  }
+
+  return authIdStr;
+}
 
 // Get budget status (spending vs budget) - specific route first
 router.get("/status/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
     const { period = 'monthly' } = req.query;
     
     const startDateExpr = period === 'weekly'
@@ -61,6 +114,11 @@ router.get("/status/:userId", async (req, res) => {
 router.get("/:userId", async (req, res) => {
   try {
     const { userId } = req.params;
+    
+    // Validate user ownership
+    const validationError = validateUserOwnership(req, res, userId);
+    if (validationError) return;
+    
     const result = await pool.query(
       "SELECT * FROM budgets WHERE user_id = $1 ORDER BY category",
       [userId]
@@ -76,6 +134,9 @@ router.get("/:userId", async (req, res) => {
 router.post("/", async (req, res) => {
   try {
     const { user_id, category, amount, period } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     if (!category || !amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
       return res.status(400).json({ error: "Invalid category or amount" });
@@ -87,7 +148,7 @@ router.post("/", async (req, res) => {
       ON CONFLICT (user_id, category, period) 
       DO UPDATE SET amount = $3, updated_at = CURRENT_TIMESTAMP
       RETURNING *`,
-      [user_id, category, parseFloat(amount), period || 'monthly']
+      [effectiveUserId, category, parseFloat(amount), period || 'monthly']
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -101,6 +162,9 @@ router.put("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id, amount, period } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
     if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
       return res.status(400).json({ error: "Invalid amount" });
@@ -108,7 +172,7 @@ router.put("/:id", async (req, res) => {
     
     const result = await pool.query(
       "UPDATE budgets SET amount = $1, period = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND user_id = $4 RETURNING *",
-      [parseFloat(amount), period, id, user_id]
+      [parseFloat(amount), period, id, effectiveUserId]
     );
     
     if (result.rows.length === 0) {
@@ -127,8 +191,11 @@ router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
     const { user_id } = req.body;
+
+    const effectiveUserId = getEffectiveUserId(req, res, user_id);
+    if (!effectiveUserId) return;
     
-    const result = await pool.query("DELETE FROM budgets WHERE id = $1 AND user_id = $2", [id, user_id]);
+    const result = await pool.query("DELETE FROM budgets WHERE id = $1 AND user_id = $2", [id, effectiveUserId]);
     
     if (result.rowCount === 0) {
       return res.status(404).json({ error: "Budget not found" });

@@ -2,7 +2,7 @@
 
 import { useCallback, useState, useRef } from "react";
 import { Alert } from "react-native";
-import { API_URL } from "../constants/api";
+import { API_URL, authenticatedFetch } from "../constants/api";
 
 const DEMO_TRANSACTIONS = [
   {
@@ -67,7 +67,7 @@ export const useTransactions = (userId) => {
     }
 
     try {
-      const response = await fetch(`${API_URL}/transactions/${userId}`);
+      const response = await authenticatedFetch(`${API_URL}/transactions/${userId}`);
       if (!response.ok) {
         throw new Error(`Failed to fetch transactions (${response.status})`);
       }
@@ -86,7 +86,7 @@ export const useTransactions = (userId) => {
     }
 
     try {
-      const response = await fetch(`${API_URL}/transactions/summary/${userId}`);
+      const response = await authenticatedFetch(`${API_URL}/transactions/summary/${userId}`);
       if (!response.ok) {
         throw new Error(`Failed to fetch summary (${response.status})`);
       }
@@ -134,7 +134,10 @@ export const useTransactions = (userId) => {
     }
 
     try {
-      const response = await fetch(`${API_URL}/transactions/${id}`, { method: "DELETE" });
+      const response = await authenticatedFetch(`${API_URL}/transactions/${id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+      });
       if (!response.ok) throw new Error("Failed to delete transaction");
 
       // Refresh data after deletion

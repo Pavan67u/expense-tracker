@@ -1,17 +1,25 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useUser } from "@clerk/react";
 import { MobileLayout } from "@/components/expense/MobileLayout";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 import { ChevronLeft, Plus, X, Trash2, Target } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useNavigate } from "react-router-dom";
-
-const USER_ID = "2";
 
 const Savings = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isLoaded } = useUser();
   const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    if (isLoaded && !user) {
+      navigate("/sign-in");
+    }
+  }, [isLoaded, user, navigate]);
+
+  const userId = user?.id;
   const [name, setName] = useState("");
   const [targetAmount, setTargetAmount] = useState("");
   const [currentAmount, setCurrentAmount] = useState("");
@@ -19,19 +27,19 @@ const Savings = () => {
   const [saving, setSaving] = useState(false);
 
   const { data: goals = [], isLoading } = useQuery({
-    queryKey: ["savings", USER_ID],
-    queryFn: () => api.getSavingsGoals(USER_ID),
+    queryKey: ["savings", userId],
+    queryFn: () => (userId ? api.getSavingsGoals(userId) : Promise.resolve([])),
+    enabled: !!userId,
   });
 
   const createMutation = useMutation({
     mutationFn: () =>
-      api.createSavingsGoal({
-        user_id: USER_ID,
+      userId ? api.createSavingsGoal({
         name,
         target_amount: Number(targetAmount),
         current_amount: Number(currentAmount) || 0,
         deadline: deadline || undefined,
-      }),
+      }) : Promise.resolve({}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["savings"] });
       setShowForm(false);
@@ -40,14 +48,14 @@ const Savings = () => {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => api.deleteSavingsGoal(id, USER_ID),
+    mutationFn: (id: string) => (userId ? api.deleteSavingsGoal(id) : Promise.resolve({})),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savings"] }),
   });
 
   // Contribute to a savings goal
   const contributeMutation = useMutation({
     mutationFn: ({ id, addAmount }: { id: string; addAmount: number }) => {
-      return api.addToSavingsGoal(id, USER_ID, addAmount);
+      return api.addToSavingsGoal(id, addAmount);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["savings"] }),
   });

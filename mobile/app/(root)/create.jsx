@@ -10,14 +10,15 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { getColors } from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 import { createCreateStyles } from "@/assets/styles/create.styles";
-import { API_URL } from "@/constants/api";
+import { API_URL, authenticatedFetch } from "@/constants/api";
 import { useNotifications } from "@/context/NotificationContext";
 import { checkBudgetAlerts } from "@/services/budgetAlertService";
+import { handleUserAction } from "@/services/dynamicNotificationService";
 
 // Dynamic import to avoid lint errors if the module is missing during bundling
 const DateTimePicker = Platform.OS === "ios"
@@ -64,10 +65,28 @@ export default function CreateTransaction() {
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [suggestedTags, setSuggestedTags] = useState([]);
   const [suggestedSplits, setSuggestedSplits] = useState([]);
+  const [userCurrency, setUserCurrency] = useState('INR');
 
   const isExpenseType = type === "expense";
   const nonIncomeCats = useMemo(() => CATEGORIES.filter((c) => c.name !== "Income"), []);
   const quickCategories = useMemo(() => nonIncomeCats.slice(0, 5), [nonIncomeCats]);
+
+  // Load user currency preference on mount
+  useEffect(() => {
+    const loadCurrency = async () => {
+      if (!user?.id) return;
+      try {
+        const res = await authenticatedFetch(`${API_URL}/preferences/${user.id}`);
+        if (res.ok) {
+          const prefs = await res.json();
+          if (prefs?.currency) setUserCurrency(prefs.currency);
+        }
+      } catch (e) {
+        console.log('Currency preference load skipped');
+      }
+    };
+    loadCurrency();
+  }, [user?.id]);
 
   const handleSave = async () => {
     if (!title.trim()) {
@@ -83,11 +102,10 @@ export default function CreateTransaction() {
 
     try {
       const tagsArray = tags.trim() ? tags.split(",").map((t) => t.trim()) : [];
-      const response = await fetch(`${API_URL}/transactions`, {
+      const response = await authenticatedFetch(`${API_URL}/transactions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_id: user?.id,
           title: title.trim(),
           amount: Math.abs(parseFloat(amount)),
           category: type === "income" ? "Income" : category,
@@ -109,6 +127,14 @@ export default function CreateTransaction() {
       if (!response.ok) {
         throw new Error("Failed to create transaction");
       }
+
+      // Send dynamic account-aware notification
+      await handleUserAction('transaction_created', {
+        title: title.trim(),
+        amount: parseFloat(amount),
+        category: type === 'income' ? 'Income' : category,
+        type,
+      }, { currency: userCurrency });
 
       // Check budget alerts after successful transaction
       if (type === 'expense') {
@@ -145,11 +171,10 @@ export default function CreateTransaction() {
     }
     try {
       setIsSuggesting(true);
-      const res = await fetch(`${API_URL}/rules/apply`, {
+      const res = await authenticatedFetch(`${API_URL}/rules/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: user.id,
           title: title.trim(),
           amount: Math.abs(parseFloat(amount)),
           category: type === 'income' ? 'Income' : category,
